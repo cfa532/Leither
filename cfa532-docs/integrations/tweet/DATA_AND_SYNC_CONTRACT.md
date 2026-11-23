@@ -93,13 +93,31 @@ child of the tweet exactly like the media it previews; the backend references,
 moves and releases both together. Without that reference a preview would not
 synchronize to serving nodes.
 
-Readers: feeds load `previewMid` when present; detail and fullscreen views load
-`mid`, the original. Attachments without `previewMid` (small images, other media,
-older posts, writers that do not create previews) load `mid` everywhere. Readers
+Readers: image feeds load `previewMid` when present; detail and fullscreen image
+views load `mid`, the original. Attachments without `previewMid` (small images,
+other media, older posts, writers that do not create previews) load `mid`
+everywhere. Readers
 that ignore the field keep working because they load the original.
 
 Writers: iOS creates previews from 2026-11-20; Android and Web do not yet. Deploy
 the backend that references `previewMid` before any client writes it.
+
+**Video posters (2026-11-23, source contract):** `Video` and `hls_video`
+attachments may also carry `previewMid`, referencing an uploaded JPEG poster
+(at most 200 KiB, at most 1200 × 1200 pixels, orientation applied and metadata
+removed). New iOS tweet/comment/edit video uploads create this optional file.
+The video `mid` remains the playback object; poster readers use `previewMid`
+only as an image, and must never substitute it for the video stream. Clients
+that ignore video posters keep playing `mid` as before.
+
+The shared Go backend's `mediaMids` already references and releases `mid` and
+`previewMid` independently of attachment type, including creation, edits and
+deletion. This extends the existing field's meaning without adding an API or
+storage field. Nodes must already support the image-preview reference contract
+above. The iOS upload queue saves the video/HLS job receipt before optional
+poster work and retains `previewMid` when HLS processing replaces the job MID
+with the playback CID. A poster failure does not invalidate the uploaded video;
+previously uploaded videos are not backfilled.
 
 ### Comment and Reply
 
