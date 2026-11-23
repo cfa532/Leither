@@ -466,6 +466,49 @@ pins the whole tree again.
   references-only commit of the parent is cheap.
 - Synchronization transfers only the committed `last` version, never `cur`.
 
+#### GC scheduling and cancellation (V0.24.76, 2026-11-23)
+
+Installed-help and runtime observations on gen8, Linux/amd64, API 1:
+
+```bash
+./Leither repo config --json
+./Leither repo gc
+./Leither repo gcstat --json
+```
+
+Run these from the directory of the running node, as its existing Leither
+account. Discover the current process directory and verify the node identity;
+do not select an old installation by a historical mount path.
+
+`repo config` exposes `StorageMax`, `StorageGCWatermark` and `GCPeriod`. Its
+installed help says periodic automatic GC runs only when
+`RepoSize > StorageMax × StorageGCWatermark / 100`; this is a repository-size
+watermark, not the host filesystem's available space. A periodic check below
+that watermark does not force collection. The installed command reports that
+configuration changes require a node restart to take effect.
+
+An unconditional daily midnight run is a Leither node-maintenance policy. The
+node operator can schedule the manual `repo gc` command with the operating
+system's scheduler, with an explicit timezone and at most one active run per
+node. Applications hosted by Leither should not each install their own GC job.
+The command `date && sleep 17h && date && ./Leither repo gc && date` is a delayed
+one-off run; it does not repeat daily. Setting `GCPeriod` to a day also does not
+establish a midnight schedule or bypass the storage watermark.
+
+The observed manual run spent hours scanning referenced DAGs on a FUSE-backed
+block store. Goroutine snapshots showed the collector in Kubo's
+`gc.ColoredSet`/`gc.Descendants`, while `IpfsPinAdd` calls waited for the
+block-store pin lock. No reclaimed-space result was established during that
+scan. A night-time start does not guarantee completion before the day begins.
+
+`repo gcstat` reports the last manual collection's terminal state. The response
+`{"recorded":false}` was returned while collection was active, so it is not a
+progress indicator or proof that no GC is running. The installed CLI exposed no
+GC-cancel command. Interrupting its client with SIGINT left the node-side
+collector active; a controlled Leither service restart stopped that collector
+and cleared queued pin operations. Such a restart affects every application
+hosted by the node and is not part of ordinary application upgrades.
+
 #### Choosing a commit path for File-type MiMei
 
 | Operation on a type-1 MiMei | Result on V0.24.23 |
