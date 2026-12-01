@@ -7,6 +7,9 @@
 **Leither CLI reviewed:** V0.24.02, API contract version 1; commit, pin and node-Files behavior rechecked on V0.24.23 (2026-09-16, section 5.6) and on V0.24.27 (2026-09-19, section 5.7); public node variables (`GetVar`/`/getvar`) verified on V0.24.64 (2026-10-20, section 9.8); rights model and Files read/write enforcement from the maintainers' V0.24.73 guide (2026-11-10, section 8.1, not runtime-verified here); username/password and key sign-in from clients verified on V0.24.47 and V0.24.73 (2026-11-11, section 8.2); one-call-at-a-time MApp execution and the `/entry` writer verified on V0.24.74 (2026-11-16, section 9.2)
 **Maintainers' source review:** V0.24.74, private root revision `a3ce96e8`
 ([2026-11-16 reply](../integrations/tweet/LEITHER_STRUCTURAL_ANSWERS_2026-11-16.md)).
+**Maintainers' chat statements:** Leither developers' group chat, 2026-09-01 to
+2026-12-01, read from a generated digest on 2026-12-02 (sections 5.6, 5.7, 7, 8.1,
+8.3, 9.2–9.4, 9.8 and 11.1; source described in section 13.2). Not runtime-verified here.
 **Online documentation reviewed:** `vzhan.cn/#doc.html`, August 2026
 **Source repository reviewed:** [3and4/Leither](https://github.com/3and4/Leither), originally August 2026; documentation index, README, historical changelog and key-authentication guide refreshed on 2026-10-16 at commit `90362aef401c4d7ff53eb3573443f031f0be880f`
 **CLI inspection refreshed:** gen8 `/home/pi/demo/Leither`, V0.24.63, amd64, API 1, 2026-10-16; all 159 help entries inspected recursively (section 12.1). Earlier runtime observations retain their own version and date.
@@ -466,6 +469,28 @@ pins the whole tree again.
   references-only commit of the parent is cheap.
 - Synchronization transfers only the committed `last` version, never `cur`.
 
+Further maintainer statements in the group chat (2026-09-16 to 2026-10-13, no
+version given; section 13.2):
+
+- Content added with `ipfs add` (`IpfsAdd`) and not pinned can be removed by GC
+  when space runs low. Inside a MiMei, retention is the reference: a reference
+  pins its content, and content whose references are all gone is unpinned. An
+  application that adds a reference when it publishes an object and deletes it
+  when the object is deleted needs no separate pin, which is the rule the Tweet
+  backend follows ([reference invariants](../integrations/tweet/DATA_AND_SYNC_CONTRACT.md#backend-reference-invariants)).
+- Content in the node Files tree is never collected and needs no pin. For data
+  used only on the local node, the maintainer recommends Files.
+- Files is a Unix-like filesystem built on IPFS. Every write produces a new tree
+  root; a backup turns a root into a read-only IPFS id.
+- GC takes a long time on a large repository (measured on V0.24.76 below). The
+  maintainer said on 2026-10-13 that the earlier slowness, leaks and memory use in
+  Files had been fixed, and that a node then processed over 50 GB of data a day.
+
+A report from the same chat, not reproduced here: pinning a received 300 MB file
+took about half a day; `ipfs pin add` with the recursive flag failed at once and
+succeeded without it; adding the same CID as a Tweet reference then failed with
+`pin: promise channel was closed`.
+
 #### GC scheduling and cancellation (V0.24.76, 2026-11-23)
 
 Installed-help and runtime observations on gen8, Linux/amd64, API 1:
@@ -626,7 +651,9 @@ a diff against the previous version. Commit cost therefore still grows with
 the whole MiMei, LifeDrive's quiet-hours commit policy, per-device containers
 and 3-minute commit deadline remain necessary, and incremental pinning (pin
 only the new blocks of a changed root, or pin asynchronously) remains an
-open request to the Leither team.
+open request to the Leither team. The maintainer acknowledged the full-tree walk
+on 2026-09-17 and said the optimization options would be examined; the group-chat
+digest through 2026-12-01 records no release of incremental pinning.
 
 ### 5.8 Database MiMei Behaviour Verified on V0.24.27
 
@@ -819,6 +846,73 @@ background routines reach the same fault, so an application cannot avoid it enti
 but it can avoid causing it by resolving the owning host first and skipping the
 synchronize call when the owner is this node. That check is also correct on its own
 terms: there is nothing to pull from yourself.
+
+#### Sync results, version regressions and the writable copy (2026-09 to 2026-11)
+
+Maintainer statements and node observations from the group chat (section 13.2).
+Versions are given only where the chat gave them.
+
+- **A sync no longer reports success without the new data (2026-09-02).** On
+  2026-09-01, `mimei sync` on minipc printed `mimei sync ok` while `mimei show`
+  still showed the old version; the version caught up later. The maintainer's fix:
+  when no other provider exists and the network version is newer, `mimei sync`
+  fails with `net version newer but no other provider found` and retries in the
+  background. `mimei publish` on a node whose local copy is behind now synchronizes
+  first, then publishes. Verifying a publishing node's data before republishing
+  ([Tweet contract](../integrations/tweet/DATA_AND_SYNC_CONTRACT.md#publication-and-provider-roles))
+  still applies.
+- **A background sync could move a node backwards.** On 2026-10-08 gen8 held
+  version 1416 of a MiMei and a background reference sync fetched 1396 from tahoe.
+  The maintainer explained that the lookup of the source's version sometimes
+  returns a lower one, and planned a check that versions only increase. On
+  2026-10-13 tahoe showed a sequence regression after a recovery (network record
+  2257, local 24). The chat records no release of the check; confirm the version
+  after any sync.
+- **A node can delete its own copy.** On 2026-10-10 the admin user's data
+  disappeared from gen8. The maintainer's diagnosis: the network had not lost it
+  (the only authoritative copy was on minipc); gen8's local copy had been removed
+  by gen8's own sync path. The advice was to stop triggering sync retries on gen8.
+  The fix was not recorded.
+- **The backup database is synchronized; the writable version is not.** On
+  2026-10-30 a node logged `BackupMDB lastBackupSeq1394 > lastUpdateSeq1384` and
+  refused writes although `findprovs` showed every node at the same version. The
+  maintainer: nodes synchronize the read-only backup database, so its sequence is
+  current, while the writable current version on that node stays at the older
+  number. This is the database-MiMei form of "synchronization transfers only
+  `last`, never `cur`" (section 5.6). Write a MiMei on the node that owns it.
+
+#### Single writer, many readers (maintainer guidance, 2026-10-30 and 2026-11-11)
+
+The maintainer's rule for data that several users change: write each piece of data
+on one node and read it from many. Many users writing one database cannot be kept
+consistent in a distributed system (the CAP trade-off). Split a logical object
+into original data with one owner, which only that owner writes (A's messages are
+written only by A), and derive a merged view from the originals for queries and
+display. The merged view never overwrites the original data. On 2026-11-11 the
+maintainer said a platform design existed but needed substantial work and was
+queued. The Tweet backend's owner-only writes follow this rule
+([Tweet contract](../integrations/tweet/DATA_AND_SYNC_CONTRACT.md#caller-identity-and-account-control-debug-only-2026-11-11)).
+
+#### Provider discovery and address announcement (2026-09 to 2026-10)
+
+- On 2026-09-11 and 2026-09-14 a MiMei published from minipc returned
+  `no provider found` from `findprovs` on another node; publishing again fixed it.
+  The maintainer suspected a module left out in a large upgrade. The Tweet
+  contract's guidance on this symptom is unchanged: investigate publication and
+  discovery before adding `MiMeiProvide` calls.
+- A node announces its public address only when at least four peers that reach it
+  over IPv4 observe the same address. On 2026-09-18 a node with three such peers
+  announced none; the maintainer called it an announcement condition, not a
+  connectivity fault, which recovers within seconds once a fourth peer appears.
+- V0.24.28 added the node's self-reported public address to the announced set. A
+  V0.24.05 node behind NAT announced only temporary NAT ports (`<ip>:41163`); after
+  upgrading to V0.24.28 or V0.24.29 it announces its configured port.
+- The node setting `AddrsHidePrivate` hides LAN addresses from announcements so
+  they do not crowd out the public address (compare
+  [RUNTIME_ISSUES P13](RUNTIME_ISSUES.md#p13--provider-lists-hand-browsers-unreachable-private-addresses)).
+- On 2026-10-10 minipc's port 8080 became unreachable from gen8, and port 8088
+  worked. The maintainer said carriers have long blocked ports 80 and 8080. Choose
+  another port for a node's public HTTP listener.
 
 ## 8. Identity, Sessions, and Rights
 
@@ -1062,6 +1156,25 @@ path-ACL mechanism.
   keeps LifeDrive's empty-session share check (section 5.2) working.
 - `files listrights` and the read-gate status are new.
 
+#### How the Files write gate was tightened (2026-09 to 2026-10)
+
+The guide describes the result. The group chat (section 13.2) records the steps and
+the grants that applications needed on the way:
+
+| Date, version | Change or symptom | Resolution |
+|---|---|---|
+| 2026-09-18, V0.24.24 | `FilesRm` refused to the MApp author session ([P19](RUNTIME_ISSUES.md#p19--filesrm-is-refused-to-the-mapp-author-session)) | Maintainer: deletion was restricted too strictly, because part of a MiMei's data is written in the Files temporary area owned by the system user; relaxed. Section 5.7 verifies `FilesRm` for a household session on V0.24.27. |
+| 2026-09-21 | Maintainer: `/.mm/<mid>/` is for ordinary users and applications, which should work inside their own areas | — |
+| 2026-09-23, V0.24.30 | Rolled out at 12:49 with stricter Files writes. Eight minutes later minipc answered plain-path writes with `5006:Insufficient permissions Run as administrator`: it had `FilesPublic=false`, and the application's uid held the `mimei` service there but not `files`. | On that node: `./Leither lpki grantservice -t <uid> -s files -k hostkey.cfg` (step 5 of "What is checked on writes" above). |
+| 2026-10-13, tahoe (macOS) | Posting a new tweet returned `5006` | `./Leither files setright -u <uid> -d /tweet-file-work -r write`, a directory-object grant. Maintainer: rights are being tightened step by step. |
+
+The `files` grant is per node, while the need belongs to the application. The
+maintainer agreed, promised a document, and described an application's data
+regions, each of which can map to a Files directory so that its rights follow
+from the mapping: the application's data for each ordinary user, the
+application's data on this node, and the application's data across the network.
+No such document or version was recorded by 2026-12-01.
+
 #### LifeDrive mapping (checked against LifeAlbum source, 2026-11-11)
 
 The guide's LePan case assumes one Guest-readable drive MiMei per user. In LifeAlbum
@@ -1174,6 +1287,10 @@ using that handle. `BEOpenAppDataApp` opens the application's author-owned DB
 data region. An application whose model creates one author-owned MiMei per
 object still lacks a complete migration path. Creation needs an author identity,
 and first publication needs author signing authority.
+
+On 2026-11-16 the maintainer also corrected a claim that `BEOpenAppDataNode` no
+longer works: it works, is still called in production, and opens the data region
+of the node identity.
 
 ## 9. API Boundaries
 
@@ -1432,6 +1549,28 @@ running for this app`, which the LifeDrive web client retries. An earlier probe
 appeared not to block because its 75 KB response fit in the socket buffers.
 Whether calls to a different application wait as well was not tested.
 
+The maintainer described this limit in the group chat before it was measured
+(2026-09-28 to 2026-10-26, no version given; section 13.2):
+
+- An application version handles one request at a time, to avoid write
+  conflicts; a long operation makes the requests behind it wait. Lifting the
+  limit is a large structural change that also affects how backends are written.
+- `another request is still running for this app` means that a later request did
+  not get its turn within its wait budget.
+- The proposed direction is an asynchronous, concurrent MApp: a resident
+  application with request and reply queues, whose MApp object is created once
+  instead of on every request. The maintainer thought that framework would be
+  more flexible inside the MApp, which would make it the application author's
+  work. No version was recorded.
+
+The effect on clients was consistent: following three accounts in a row, the
+third usually failed; of two consecutive reposts, one failed; and by 2026-11-11
+two or more consecutive likes or bookmarks failed. On 2026-09-25 minipc's
+`RunMApp` mutex had 124 waiters. A caller can retry `app busy` briefly, as
+TweetBackendApp does for same-node peer mutations from a background job (three
+attempts, 100–300 ms apart, in `comment_entries.go`); the lasting answer is fewer
+writes per user action and the single-writer split in section 7.
+
 The same node showed how the entry writer behaves:
 
 - It cannot set headers. Leither sends `200`, `Transfer-Encoding: chunked` and
@@ -1530,6 +1669,12 @@ This browser bootstrap is separate from a MApp entry invocation. Supplying
 `entry=<entry-name>` addresses server code; omitting `entry` loads the application's
 web entry page.
 
+Application links now need a `#` (reported on 2026-10-20; the version that
+introduced it was not recorded). The maintainer declined to remove it: the
+fragment is how a single-page application imitates an ordinary web path, and a
+path without it takes another route that the MApp does not control. Build
+in-application links as `…#/<path>`.
+
 ### 9.4 Browser RPC and Binary Arguments
 
 Leither exposes Hprose RPC over HTTP and WebSocket endpoints:
@@ -1586,6 +1731,16 @@ open or reuse upload handle
 ```
 
 A File-tree application may keep bytes in a temporary file, attach the completed file to its final path under a writable node Files directory, flush that directory, and assign the resulting root CID to the File MiMei. In the installed workflow, `MFSetCid` returns the assigned File-MiMei version exposed through `last`; no catalog is required for this boundary. This is the node-Files assembly route described in Section 5.2, not evidence that the node Files root and the File-MiMei filesystem are the same namespace.
+
+**Cross-origin POST (reported 2026-09-06, version not recorded).** A browser
+page served from another origin could not POST to the node. Leither answered the
+`OPTIONS` preflight with an `Access-Control-Allow-Origin` header but named no
+allowed methods or headers, so the browser blocked every POST. A request with
+credentials also needs a specific origin, not `*`. The maintainer said the node
+had mostly served GET until then. Whether a later version fixed the preflight was
+not recorded; a cross-origin client should test it on the target node, and should
+report a blocked call as a connection failure rather than falling back silently to
+cached data.
 
 ### 9.5 Proven MApp Conventions from TweetBackendApp
 
@@ -1734,6 +1889,14 @@ documentation or from a running application and were **not** rechecked on this d
 | `ips` | node ID | the addresses a node advertises, used to reach it |
 | `mmprovsips` | MiMei ID | the addresses of a MiMei's providers |
 
+The maintainer gave two more lookups on 2026-10-17, not verified here:
+
+```bash
+curl 'http://<host>:<port>/getvar?name=nodeinfo&arg0=<nodeid>'   # another node's nodeinfo, including its name
+```
+
+and `nodeid2name`, which looks names up by node-ID prefix.
+
 Applications that run inside the interpreter reach the same variables through the
 `api` object (`c.api.GetVar(...)` in LifeDrive's Go MApp), which is the surface
 section 9.2 describes.
@@ -1760,6 +1923,66 @@ A file-oriented cloud-drive application can preserve the following invariants:
 - Conflicting writes are preserved as explicit conflict objects rather than silently overwritten.
 - Restore creates a new working state based on history; destructive history deletion is a separate policy decision.
 - Removal from approved providers cannot erase a copy already taken by an uncontrolled peer. Sensitive content must be encrypted before distribution.
+
+### 11.1 Node storage, memory and power: field reports (2026-09 to 2026-11)
+
+Incidents on minipc, gen8 and tahoe, with the maintainer's diagnoses, from the
+group chat (section 13.2). Many diagnoses were produced by the maintainer's
+diagnostic agent and relayed; the chat does not say each was rechecked. Separate
+a machine fault from a Leither fault before changing an application.
+
+**The `db` directory is the node's index; back it up.** All index information
+lives in `db` (the `db/mmdb` LevelDB); `ds` holds mainly file blocks. When `db` is
+corrupt the node's data is lost, even though the blocks remain. On 2026-10-12 a
+failed SSD corrupted minipc's `db`, Leither crash-looped (41 restarts in the log),
+and the node was restored from a 2026-09-25 backup.
+
+**Keep `db` on fast storage.** On 2026-09-25 minipc looked hung. The diagnosis:
+Leither was not hung; a slow USB data disk had saturated the I/O queue. The USB
+disk read 8.2 MB/s sequentially against 251 MB/s for the internal NVMe, and
+`db/mmdb` held 576 `.ldb` files (average 23.6 MB, 12.7 GB in all). Moving `db` to
+the NVMe, lowering the log level from Debug to Info and restarting once (16 minutes
+down) took responses on that path from 30 s timeouts to 3–12 ms. A Debug log also
+costs I/O; section 5.6 records a 270 MB log rotated every 2–3 minutes. In
+October the same node's two USB disks dropped out in turn; one dropout aborted the
+ext4 journal and stopped Leither's writes for 41 minutes.
+
+**Power loss can zero LevelDB pages.** On 2026-11-09 posting with an attachment
+failed with `checksum mismatch, want=0x0 got=0xb3084aa6 [file=296039.ldb]`. The
+file had 19 consecutive 4 KiB pages (77,824 bytes) of zeros, written back during
+recovery from a storage fault on 2026-11-01. The maintainer: after an abrupt power
+loss, data still in the cache never reaches the disk and reads back as zeros; the
+related write paths have since had `sync` added (version not recorded). Use a UPS or
+a filesystem and disk that honor flushes for a node's `db`.
+
+**Check the disks before blaming Leither.** After a CPU change on 2026-11-01, gen8's
+Leither restarted repeatedly with `open db/mmdb/297322.log: input/output error`.
+The read-only check found the node healthy again, rejected the guess that a
+shutdown had corrupted the filesystem, and pointed to the SATA links disturbed by
+the hardware work: five disks logged errors at once (`sdf` 159, `sdb` 16, `sde` 6,
+`sdd` 4, `sda` 2) with a Medium Error count of 0.
+
+**Memory.** On 2026-11-15 minipc (8 GB) ran out of memory and restarted. The
+maintainer's short-term settings for the systemd unit and node:
+
+```ini
+MemoryMax=4.5G
+MemoryHigh=4G
+MemorySwapMax=512M
+```
+
+with a scheduled restart every 24–48 hours, the log level at Info, an alert at
+3 GB, and `pprof` heap profiles compared over time. (The chat wrote `SwapMax`; the
+systemd directive is `MemorySwapMax`.) On 2026-11-16 gen8's Leither used 13.6 GB,
+90% of its memory, while the spinning disk holding Leither (`/mnt/6T2`) was 98–99%
+busy. The heap on 2026-11-17 was almost entirely `ixgo` compilation output
+(`regInstr` 318 MB, `go/types` 243 MB), the retention recorded as
+[RUNTIME_ISSUES P17](RUNTIME_ISSUES.md#p17--every-go-mapp-request-leaks-megabytes-of-interpreter-compilation-state).
+
+**Steady writes on an idle node.** On 2026-11-28 gen8 wrote about 370 KB/s with no
+client activity. The rate was real, but the node was not idle: it was running
+LifeDrive and chat-history backups, whose directory version replacement and LevelDB
+write amplification on NTFS produced the writes. It was neither logging nor a leak.
 
 ## 12. Common Command Families
 
@@ -1932,6 +2155,13 @@ This reference was reconciled against:
   the `/entry` provider race, `window.getParam()` contract, `/mm/<mid>:<ver>/` asset
   rebasing, and ordered script injection.
 - TweetWeb's browser client for the deployed `/webapi/` and `/ws/` Hprose transports, explicit API method lists, timeout handling, chunked binary calls, and public-gateway boundary.
+- The Leither developers' group chat ("leither节点和应用"), 2026-09-01 to 2026-12-01,
+  read on 2026-12-02 as a generated digest rather than the original messages. It
+  carries the maintainer's statements and node incident reports cited in sections
+  5.6, 5.7, 7, 8.1, 8.3, 9.2–9.4, 9.8 and 11.1. The digest says many conclusions
+  were relayed from the maintainer's diagnostic agent and not all were rechecked, and
+  it gives versions only occasionally. Treat these as maintainer claims at the
+  lowest evidence rank below, and re-probe before relying on one.
 
 When sources differ, use this evidence order:
 

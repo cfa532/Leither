@@ -15,7 +15,12 @@ at their original paths so their links, examples and future merges continue to w
   V0.24.73 (section 8.2), and the V0.24.74 maintainers' source findings on
   deterministic creation, local read errors, synchronization, author sessions
   and MApp rollout, and the V0.24.74 runtime finding that a node runs one call
-  at a time per MApp, with the `/entry` writer's limits (section 9.2).
+  at a time per MApp, with the `/entry` writer's limits (section 9.2), and the
+  maintainers' group-chat statements of 2026-09 to 2026-11 on sync results,
+  version regressions, single-writer design and address announcement (section 7),
+  the Files write-gate rollout (section 8.1), the per-app request lock (section
+  9.2), CORS and `#` links (sections 9.3–9.4), and node storage, power-loss and
+  memory incidents (section 11.1).
 - [中文技术参考](reference/zh-CN/LEITHER_AND_MIMEI.md): the existing Chinese edition;
   it is a partial translation and may lag the English reference.
 - [Complete source index](UPSTREAM_INDEX.md): all existing non-hidden Markdown,

@@ -41,7 +41,12 @@ applies to File MiMeis.
 TweetWeb can therefore be published from either gen8 or minipc. Before publishing,
 verify that the chosen node's MiMei data is up to date; a local `last` version
 label alone does not establish that it matches the latest version elsewhere.
-Bring a stale publishing copy up to date before republishing it.
+Bring a stale publishing copy up to date before republishing it. (The Leither
+maintainer said on 2026-09-02 that `mimei publish` now synchronizes a stale local
+copy before publishing, and that `mimei sync` reports
+`net version newer but no other provider found` instead of a false success; see
+[technical foundation §7](../../reference/LEITHER_AND_MIMEI.md#sync-results-version-regressions-and-the-writable-copy-2026-09-to-2026-11).
+Neither is verified here, so this verification step stays.)
 
 Publishing increases the MiMei version number. Verify the new version after
 publication; do not assume the pre-publication version remains current.

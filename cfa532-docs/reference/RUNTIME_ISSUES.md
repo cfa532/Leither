@@ -438,6 +438,14 @@ identical call served in **0.08 s** against the same node freshly restarted.
 **No application-side workaround exists.** The allocation happens in the node
 before app code runs.
 
+**Still present on 2026-11-17** (gen8, version not recorded; group-chat report,
+[technical foundation](LEITHER_AND_MIMEI.md) §11.1). gen8's Leither held 13.6 GB,
+90% of the machine's memory, and its heap growth was almost entirely `ixgo`
+compilation output (`regInstr` 318 MB, `go/types` 243 MB). The maintainer agreed it
+comes from Go compilation. The maintainer's proposed resident MApp, whose object is
+created once instead of on every request (§9.2), targets the same per-request cost;
+no version was recorded.
+
 ### Correction to P16
 
 P16 reported "gen8 1d 17h / 0.08 GB / 1560 calls" against "minipc 58 min /
@@ -487,6 +495,14 @@ success.
 **Workaround:** restart the node after publishing, and confirm with an entry
 whose output differs between versions rather than trusting `showapp`.
 
+**Reported again for LifeDrive** in the group chat on 2026-09-05 and 2026-09-13:
+after a new Go MApp version is published, `ver=last` serves the old code until
+Leither restarts; a JavaScript MApp does not have the problem. The maintainer
+attributed it to a cache and queued a fix. The V0.24.74 maintainer review states
+that advancing local `last` or `release` invalidates the manifest cache without a
+restart ([technical foundation](LEITHER_AND_MIMEI.md) §9.7); that has not been
+rechecked here, so keep confirming the running build after a deployment.
+
 ## P19 — `FilesRm` is refused to the MApp author session
 
 Observed on gen8, **V0.24.24**, 2026-09-18. A Go MApp that gets its session from
@@ -521,6 +537,14 @@ Creating a new object is unaffected, because its scratch tree starts empty.
 **Fix:** allow `FilesRm` for the author session on paths that session created
 (or on the app's own Files root), consistent with the Files calls it is
 already allowed to make there. **No application-side workaround is applied.**
+
+**Maintainer reply (2026-09-18, group chat):** the deletion restriction was too
+strict, because part of a MiMei's data is written in the Files temporary area
+owned by the system user; it was relaxed. `FilesRm` by a household session on its
+own tree is verified on V0.24.27 ([technical foundation](LEITHER_AND_MIMEI.md) §5.7).
+The author session in this report has not been rechecked here. The later Files
+write gate (§8.1) decides plain-path writes by the `files` service or a directory
+object, so a node that refuses this app's writes needs one of those grants.
 
 ## P20 — `SetUserInfo` with `userid` sets the new password only sometimes
 
