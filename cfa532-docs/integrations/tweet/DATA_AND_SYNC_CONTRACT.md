@@ -231,6 +231,87 @@ The request, what is built, what is missing and how to test are in
 `Tweet-iOS/docs/OWNER_ONLY_WRITES_MEMO.md`. Leither's sign-in behavior is recorded in
 the technical foundation, section 8.2.
 
+## Account Locks and Device Bans (backend only, 2026-12-01)
+
+**Status:** backend implemented in TweetBackendApp `437055c` and published to the
+debug app only (`twbe` version 1850). The release app does not have it. No client
+sends a device id yet, so a lock blocks the account but bans no device. The
+remaining work below is deferred until it is needed.
+
+Purpose: stop an abusive user from registering again after admin locks their
+account. The match is on a **device id only**, never on IP.
+
+Objects and where they live:
+
+- **`locked`, `lockedAt`** on the User, written on its root node like every other
+  change to it, then backed up and published.
+- **`registeredOn`** on the User names the node that registered it and holds its
+  device fingerprint. It is set only when the client sent a device id.
+- **Device fingerprint:** the Leither content id of `tweet-device:<device id>`,
+  derived the same way as password ids and identical on every node. The raw id is
+  never stored and is redacted from request logs.
+- **Registration record:** each node keeps `user id → {device, registeredAt}` in its
+  own Database MiMei (mark `tweet:device-registrations:<node id>`, rights
+  `0x072f6f00`, no guest access). It is committed and **never published**. It is
+  not in the User, because a public User would show which accounts share a device.
+  It stays on the registering node when the account later migrates.
+- **Ban list:** one Database MiMei with a fixed identity (mark
+  `tweet:banned-devices`, guest-readable), keyed by fingerprint. Only admin's root
+  node writes it, and it publishes after each ban. Other nodes fetch a copy on
+  first use and provide it, so Leither keeps it current from then on.
+
+Marks contain `:` so they can never equal a username, which is also a database
+mark (`resolveUserName`).
+
+Flow:
+
+1. `register` accepts optional `deviceid`, refuses a fingerprint on the ban list,
+   records the fingerprint on this node **before** creating the account, and sets
+   `registeredOn`.
+2. The operator of **admin's root node** runs `tweet-lock-account.sh <username>`.
+   Shell access to that machine is the authority, as for `tweet-owner.sh`: the
+   `lock_account` entry acts only while the script's request file sits beside the
+   Leither executable.
+3. Admin's root calls `apply_account_lock` on the account's root, then
+   `get_device_registration` on the `registeredOn` node. Both are peer-only and
+   admit only admin's root (`requirePeerCall` on admin's id, plus the
+   `admin` username check). Admin's root then adds the fingerprint to the ban list.
+4. `login` (password and session forms) and every write to an account's own data
+   (`requireOwner`, `requireBoundOwner`) refuse a locked account, with or without a
+   session. Admin moderation and other users' reads are unaffected.
+
+Admin roots on 2026-12-01 (resolve `admin` with `get_userid` and read its
+`hostIds[0]` before locking): release `mKOihoVuFnQ2xt33R51KTQXSBkX` on minipc;
+debug `iFG4GC9r0fF22jYBCkuPThybzwO` on tahoe.
+
+Limits observed on `twbe`:
+
+- **A just-created ban list is invisible for about half a minute.** A node that has
+  never fetched it finds no provider, reads that as "nothing banned", and registers
+  the device. When the list is found but the first fetch outlasts the MApp's wait
+  (`mapp call bounded`), the registration is refused, not let through. Later checks
+  use the local copy. How fast a later ban reaches a node that already holds the
+  list has not been measured.
+- **Locking a brand-new remote account may need retries** until admin's root can
+  discover and fetch it.
+- **The device id is client-supplied.** A client that invents a new id per
+  registration is not stopped. This deters people using the real app, not a
+  scripted `register`.
+
+Deferred work, to start when needed:
+
+1. **Clients send `deviceid` with `register`**: iOS, a random id in the Keychain,
+   this device only, not iCloud-synced (survives reinstall); Android, `ANDROID_ID`
+   (survives reinstall, reset by factory reset); web, a random id in browser storage
+   (cleared with site data). MAC addresses are unavailable on all three.
+2. Switch `deviceIDRequired()` to true once released clients send it.
+3. Publish the backend to the release app.
+4. Privacy policy (`TweetWeb/privacy.html`) and App Store / Play privacy labels for
+   device-id collection.
+5. An unlock command, to undo a mistaken lock.
+6. Probe whether Leither passes the client IP to a MApp. If it does, use it only for
+   per-IP registration rate limits, never for bans.
+
 ## One-Level Reference Synchronization
 
 Leither follows Mimei references one level below the synchronized parent. It does not recursively synchronize the full descendant graph.
