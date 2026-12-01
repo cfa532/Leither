@@ -1109,6 +1109,7 @@ binaries did, not a promise.
 | `Login(name, pass, "byname")` | Same result as the two-argument form | V0.24.47 |
 | `Login` with a wrong password | `1102:login info error` | V0.24.47 |
 | `SetUserInfo(sid, {"newpass": new})` | Returns no error; afterwards the old password fails with `1102` and the new one signs in as the same uid | V0.24.47 |
+| `SetUserInfo(nodeSid, {"userid": uid, "newpass": new})` from `lpki runscript` (node identity), resetting another user | Applies to that user about half the time and always returns `setUserinfoByMap k=[userid] …`; see [RUNTIME_ISSUES P20](RUNTIME_ISSUES.md#p20--setuserinfo-with-userid-sets-the-new-password-only-sometimes) | V0.24.47, 2026-12-01 |
 
 The account exists only on the node that registered it, as the guide states for all
 authentication records. An application that wants "sign in from anywhere" has to send

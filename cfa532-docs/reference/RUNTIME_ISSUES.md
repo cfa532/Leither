@@ -522,6 +522,66 @@ Creating a new object is unaffected, because its scratch tree starts empty.
 (or on the app's own Files root), consistent with the Files calls it is
 already allowed to make there. **No application-side workaround is applied.**
 
+## P20 — `SetUserInfo` with `userid` sets the new password only sometimes
+
+Observed on a macOS node, **V0.24.47** (arm64), 2026-12-01, with a throwaway
+`byname` user. Not yet checked on gen8 (V0.24.78).
+
+An operator resets a user's password by calling `SetUserInfo` with the node's
+own identity, naming the user with `userid` as `api/Auth.md` documents
+(`AuthKeyUserID`, "used when modifying user info"):
+
+```bash
+./Leither lpki runscript -s "local auth=require('auth'); \
+  return auth.SetUserInfo(request.sid, {userid='<uid>', newpass='<new>'})"
+```
+
+The target user is resolved from `userid` and the change is applied to that
+user, not to the node's system user. But `setUserinfoByMap` then walks the
+parameter map and rejects `userid` itself as a key it does not set. Go map
+order is random, so:
+
+- if `newpass` comes first, it is applied and the call then fails on `userid`;
+- if `userid` comes first, the call fails before `newpass` is reached.
+
+The reply is the same in both cases:
+
+```json
+{"exit_code":0,"data":{"result":"setUserinfoByMap k=[userid] v=[BrEpve10kFXmMauY62SYyWVo-vB]"},"error":null}
+```
+
+Eight consecutive resets of the same user to fresh passwords, each followed by
+`Login(name, new)` over `/webapi/`: five signed in, three got
+`1102:login info error` while the old password still worked. An unknown
+`userid` fails differently (`GetOwner: 1010:user[...] not found!`).
+
+Consequences:
+
+- an administrator cannot reliably reset a guest's password, the one operation
+  `userid` exists for;
+- the caller cannot tell from the reply whether it worked, and has to sign in
+  with the new password to find out.
+
+**Fix:** treat `userid` (like the other authentication keys) as selecting the
+user, not as a field to set: skip it in `setUserinfoByMap`, apply every
+settable key, and return no error when they were all applied.
+**No application-side workaround is applied:** TweetBackendApp's
+`tweet-reset-password.sh` signs in to check, and on failure reports this issue
+and stops.
+
+Related findings from the same investigation:
+
+- The CLI's `Leither user setinfo <info>` is not a front end to `SetUserInfo`.
+  It parses `k=v;k=v` (JSON is ignored, `param: map[]`), then runs a JS MApp
+  that writes a `setuser` backup into a MiMei; on V0.24.47 it failed with
+  `not exist at Leither/js.getFunc.func1 (native)`. It does not change a
+  password.
+- A session from `lpki gensid` is refused over `/webapi/` with
+  `2:session id is not safe!`, so the node's identity reaches `SetUserInfo`
+  only through `lpki runscript`.
+- The Lua `auth` module has `SetUserInfo` but no `Login`
+  (`unknown func Login`).
+
 ## P11 — Documentation
 
 - Broken links on vzhan.cn (HTTP 500): `doc.html`, `capabilities.html`,
@@ -568,6 +628,8 @@ that changed nothing.
 5. **P2/P3** — not blocking any more, but every MApp author will hit the same
    dead end until the methods are declared on `lapi.LApi`. P3 is a one-line fix.
 6. **P4/P5** — two ways a correct app serves nothing.
+7. **P20** — an administrator's password reset (`SetUserInfo` with `userid`)
+   applies about half the time and reports the same result either way.
 7. **P6/P7** — stdlib and crypto. P7 (`Ed25519Verify`) is the only capability
    still genuinely absent, and agent signatures go unverified without it.
 
