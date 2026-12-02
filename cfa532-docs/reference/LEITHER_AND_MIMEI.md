@@ -1202,6 +1202,11 @@ after tightening (Guest byte versus a future ticket/guest grant); the read gate'
 version; and whether per-subdirectory rights in one tree would be split MiMeis or a
 new platform path ACL.
 
+The questions LifeDrive still needs answered about reads (the read gate's scope
+over `mm://` forms and the `/.mm` listing, anonymous `/ipfs/<cid>`, bitswap,
+database and reference reads, and remote sync of a private MiMei) are in the
+[read-access memo of 2026-12-02](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS.md).
+
 ### 8.2 Signing in from a client: username/password and key (verified 2026-11-11)
 
 **Source and status.** Runtime probes made while adding caller identity to the Tweet

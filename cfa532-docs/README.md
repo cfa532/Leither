@@ -51,6 +51,7 @@ at their original paths so their links, examples and future merges continue to w
 | [Leither structural questions (Tweet)](integrations/tweet/LEITHER_STRUCTURAL_QUESTIONS.md) | Questions to upstream about the author identity, cross-node RunMApp, node app codes and write authority; answered 2026-11-13 — see the [maintainers' reply](integrations/tweet/LEITHER_STRUCTURAL_ANSWERS_2026-11-13.md) |
 | [Leither structural questions II (Tweet)](integrations/tweet/LEITHER_STRUCTURAL_QUESTIONS_2.md) | Six follow-ups answered on 2026-11-16 in the [maintainers' reply](integrations/tweet/LEITHER_STRUCTURAL_ANSWERS_2026-11-16.md). The `fromnid` decision remains open. |
 | [TweetWeb connection management](integrations/tweet/WEB_CONNECTION.md) | Historical server-side connection integration notes; examples are not newly revalidated |
+| [Leither read-access questions (LifeDrive)](integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS.md) | Open questions to upstream, 2026-12-02: unchecked listing reads and `/.mm` enumeration, anonymous `/ipfs/<cid>`, bitswap, database and reference reads, remote sync of private MiMeis, rights on retained versions |
 | [LifeDrive key-auth review (中文)](integrations/lifedrive/KEY_AUTH_REVIEW.zh-CN.md) | Historical native-key design and V0.24.12 observations; not the current household auth design |
 | [Migration record](MIGRATION.md) | Source revisions and the single maintained destination for every moved document |
 
