@@ -12,7 +12,9 @@ have not been reproduced by us. Code citations refer to their private repository
 maintainers' own task card `#728`. Its Q1, Q2, Q3, Q5 and Q6 match ours. It says it
 does not cover Q4, although its scope item 2 answers the metadata half of our Q4.
 
-**Follow-up:** [Leither read-access questions II](LEITHER_READ_ACCESS_QUESTIONS_2.md).
+**Follow-up:** [Leither read-access questions II](LEITHER_READ_ACCESS_QUESTIONS_2.md),
+which also records our own anonymous probes on gen8 after it reached V0.24.80. They
+confirm the `mm://` forms, database reads and `MMGetRef` are refused.
 
 ## What the reply settles, against our questions
 

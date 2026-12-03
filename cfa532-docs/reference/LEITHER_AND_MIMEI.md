@@ -1149,8 +1149,9 @@ path-ACL mechanism.
 
 The [maintainers' draft reply](../integrations/lifedrive/LEITHER_READ_ACCESS_ANSWERS_2026-12-03.md)
 to LifeDrive's read-access questions reports these changes, released in V0.24.80 to
-qxz, tx, minipc and homepi (not gen8). The readings are the maintainers'; we have not
-reproduced them.
+qxz, tx, minipc and homepi; gen8 followed by the evening of 2026-12-03, while AV1
+still ran V0.24.74. The table gives the maintainers' description; our own probes
+follow it.
 
 | Route | V0.24.80 |
 |---|---|
@@ -1168,12 +1169,28 @@ reproduced them.
 Rights apply to every retained version of a MiMei. A rights change takes effect
 immediately on the node that made it; 30 minutes is other nodes' cache TTL.
 
-Consequence for private data: the anonymous listing that turned a mid into CIDs is
-closed, but a CID still opens the content through `/ipfs/` or bitswap, and the
-node announces its private CIDs to the DHT. "A CID is the key" therefore does not
-keep private content private. The reply did not cover database reads by a
-non-owner or `MMGetRef`. Both points, and whether `MMOpen`/`MFGetData`/`MFReaddir`
-still deny with `1101`, are in
+**Our probes on gen8, V0.24.80, 2026-12-03** (empty session, a household member's
+drive, identity and catalog, all `0x00`) confirm the table and fill its gaps:
+
+| Call | Result |
+|---|---|
+| `MMOpen` on a private File or Database MiMei | Succeeds; returns a handle |
+| `MFGetData`, `MFReaddir` | `1101:Permission denied` (unchanged) |
+| `FilesStat`/`FilesLs` on `mm://<mid>:last/`, `:cur/`, `:<n>/`, `/.mm/<mid>`, `/.mm`; `MFLs` | `5006` |
+| `GetVar mminfo`; `MMGetRef` | `1101` |
+| `Hscan`/`Hget` on a private database | `Forbidden operation! dbID=<mid> info.Right=0 r=4`, no numeric code |
+| HTTP `GET /mm/<mid>:last/` | HTTP `500` |
+
+So no read route we know of exposes a private MiMei's names, metadata or contents
+any more. Denials come in four forms (`1101`, `5006`, the uncoded database text,
+HTTP `500`). A client should treat all of them as "denied" rather than as a fault.
+The exact probe list is in
+[read-access questions II](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS_2.md#what-we-measured-on-v02480).
+
+Consequence for private data: every read route is closed, but a CID still opens
+the content through `/ipfs/` or bitswap, and the node announces its private CIDs to
+the DHT. "A CID is the key" therefore does not keep private content private. That
+point, `MMAddRef` across users, and the denial forms are in
 [read-access questions II](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS_2.md).
 
 #### Error codes
