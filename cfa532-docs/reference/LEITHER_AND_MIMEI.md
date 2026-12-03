@@ -300,6 +300,11 @@ What LifeDrive needs from any such gate:
   close. Whether `/ipfs/<cid>` should require a session is a question for the
   maintainers.
 
+**V0.24.80 (maintainers' reply, 2026-12-03):** the listing routes above are now
+checked, `/ipfs/<cid>` stays anonymous by design, and blocks are served to any peer.
+See section 8.1, "Read gate in V0.24.80". The observations above remain the V0.24.62
+record.
+
 Not yet established:
 
 - Whether a non-system session may commit (`MFSetCid`) a File MiMei it can write
@@ -1117,6 +1122,10 @@ MiMei read check. The anonymous `FilesLs`/`FilesStat` answers on `/.mm/<mid>` an
 
 #### Planned read gate (decided, not implemented, no version)
 
+*As planned in the V0.24.73 guide. V0.24.80 shipped the `/.mm` and `mm://` part; the
+reply does not say whether the plain-path and `/.user` rules below shipped. See "Read
+gate in V0.24.80" below.*
+
 - Scope: every plain path, not only `/.mm`. Order: system identity allowed; `/.temp/`
   allowed; `/.mm/<mid>/…` by that MiMei's `DataRight_Read`; `/.user/<uid>/…` by the
   nearest directory object and **denied when there is none**; other plain paths by the
@@ -1136,12 +1145,43 @@ independently granted directory (LifeDrive shares already do this), plain-path
 directories once the read gate exists (losing MiMei versions), or a new platform
 path-ACL mechanism.
 
+#### Read gate in V0.24.80 (maintainers' reply, 2026-12-03)
+
+The [maintainers' draft reply](../integrations/lifedrive/LEITHER_READ_ACCESS_ANSWERS_2026-12-03.md)
+to LifeDrive's read-access questions reports these changes, released in V0.24.80 to
+qxz, tx, minipc and homepi (not gen8). The readings are the maintainers'; we have not
+reproduced them.
+
+| Route | V0.24.80 |
+|---|---|
+| `FilesLs`, `MFLs`, `FilesStat` on `/.mm/<mid>` and every `mm://<mid>:<ver>` form (`cur`, `last`, numbered) | Checked: subject (user or guest) × mid × Read. Denial `5006 Insufficient permissions` |
+| `/.mm` itself | Judged as an ordinary directory object: listable where an object grants Read, system-only where there is none. Anonymous `FilesLs`/`MFLs`/`FilesStat("/.mm")` measured `5006` |
+| `GetVar` `mmversions`, `mmvernamed`, `mimeiversions`, `mmrights`; `MiMeiShow`; `GetMiMeiStat`; `MMOpenUrl("files://…")` | Checked, `5006`. The `mmrights` check had been commented out |
+| `IpfsPinLs`, `RepoLs` (list every CID) | System session only |
+| `MFOpenMacFile` | The given mid must reference the file; one's own mid with another's file id is refused |
+| `MMAddRef` | Refuses to register a file that already belongs to another mid unless the caller can read that mid. Whether "file" means a CID is not stated |
+| Database record sync | Unchanged: always judged by the requesting node's identity |
+| Guest-readable share MiMeis | Still readable, including an empty-session `FilesStat` on `mm://<share>:last/` |
+| `GET /ipfs/<cid>` | **Not a rights route, by design.** A CID is the key; a leaked CID is not revoked |
+| Bitswap and DHT | **Unchanged.** Bitswap answers any connected peer by CID; the provide strategy is `all`, so every stored CID, private ones included, is announced. Not changing this round (`#730`) |
+
+Rights apply to every retained version of a MiMei. A rights change takes effect
+immediately on the node that made it; 30 minutes is other nodes' cache TTL.
+
+Consequence for private data: the anonymous listing that turned a mid into CIDs is
+closed, but a CID still opens the content through `/ipfs/` or bitswap, and the
+node announces its private CIDs to the DHT. "A CID is the key" therefore does not
+keep private content private. The reply did not cover database reads by a
+non-owner or `MMGetRef`. Both points, and whether `MMOpen`/`MFGetData`/`MFReaddir`
+still deny with `1101`, are in
+[read-access questions II](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS_2.md).
+
 #### Error codes
 
 | Code | Meaning |
 |---|---|
 | `1101:Permission denied` | MiMei right missing (content read, MiMei write, `.mm` write) |
-| `5006:Insufficient permissions Run as administrator` | Node-level right missing (Files write gate, node operations) |
+| `5006:Insufficient permissions Run as administrator` | Node-level right missing (Files write gate, node operations). From V0.24.80 also the read denial of the listing and metadata routes above, reported as `5006 Insufficient permissions` |
 | `2:session id is not safe!` | Invalid, forged or expired session (`ErrInvalidSid`); also an empty session used to write |
 | `bad id <uid>` | The target uid is not 27 characters |
 
@@ -1202,10 +1242,12 @@ after tightening (Guest byte versus a future ticket/guest grant); the read gate'
 version; and whether per-subdirectory rights in one tree would be split MiMeis or a
 new platform path ACL.
 
-The questions LifeDrive still needs answered about reads (the read gate's scope
-over `mm://` forms and the `/.mm` listing, anonymous `/ipfs/<cid>`, bitswap,
-database and reference reads, and remote sync of a private MiMei) are in the
+LifeDrive asked about these reads in the
 [read-access memo of 2026-12-02](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS.md).
+The [2026-12-03 reply](../integrations/lifedrive/LEITHER_READ_ACCESS_ANSWERS_2026-12-03.md)
+closes the listing on V0.24.80 and keeps `/ipfs/<cid>` and bitswap open ("Read gate in
+V0.24.80" above). The paragraph above describes V0.24.73. What remains open is in
+[read-access questions II](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS_2.md).
 
 ### 8.2 Signing in from a client: username/password and key (verified 2026-11-11)
 

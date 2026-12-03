@@ -3,7 +3,10 @@
 **Canonical home:** `cfa532/Leither/cfa532-docs/integrations/lifedrive/`
 **Date:** 2026-12-02
 **To:** Leither maintainers
-**Status:** Open; not yet answered.
+**Status:** Answered in part on 2026-12-03 (draft reply, Leither V0.24.80): see the
+[maintainers' reply](LEITHER_READ_ACCESS_ANSWERS_2026-12-03.md). Questions 1, 5 (metadata)
+and 6 are answered; 2 and 3 are declined for this round; the database half of 4 is
+unanswered. Follow-ups are in [questions II](LEITHER_READ_ACCESS_QUESTIONS_2.md).
 **Baseline:** the maintainers' rights guide for V0.24.73 (2026-11-10), summarized in
 [technical foundation §8.1](../../reference/LEITHER_AND_MIMEI.md#81-rights-model-and-readwrite-enforcement-on-v02473-maintainers-guide-2026-11-10);
 the read observations on V0.24.62 in
