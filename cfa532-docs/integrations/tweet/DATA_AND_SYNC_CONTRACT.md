@@ -421,13 +421,20 @@ Client obligations:
 - A client that omits `known` gets full pages, as before; clients adopt it
   independently.
 
-Intended use (iOS first): while the user scrolls, the feed renders cached pages
-only. After the scroll stops, each page shown from cache is fetched once with
-`known` set to the ids of its neighbouring cached pages, so tweets the cache
-lacked are found without re-sending the ones it has. A page the user stays on
-is read again without `known` to refresh counts. The neighbouring-page window
-absorbs the small drift between cached and server page boundaries; a larger
-drift only costs full objects, never correctness.
+Use on iOS and Android: while the user scrolls, the main feed renders cached
+pages only. After the scroll stops, each page shown from cache is fetched once
+with `known` set to the ids of its neighbouring cached pages, so tweets the
+cache lacked are found without re-sending the ones it has. A page the user
+stays on is read again without `known` to refresh counts, at most once a
+minute. The neighbouring-page window absorbs the small drift between cached and
+server page boundaries; a larger drift only costs full objects, never
+correctness.
+
+Use on Web: the saved feed is shown whole on open, so each page read past
+page 0 sends the ids shown from two pages before to one page after it as
+`known`. When a scroll stops, the pages on screen are read again without
+`known`, at most once a minute each. Page 0 is always read in full on every
+client.
 
 ## Current Client Policy
 
