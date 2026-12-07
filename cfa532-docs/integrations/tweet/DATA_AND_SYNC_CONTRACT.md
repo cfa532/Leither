@@ -398,6 +398,37 @@ Explicit synchronization APIs are temporary client-side remedies while Leither s
 
 After `refresh_tweet`, clients still call `get_comments` to load and render the refreshed direct children.
 
+### Feed pages with known ids (2026-12-07)
+
+`get_tweet_feed` takes an optional `known` parameter: a JSON array of tweet ids
+the client already holds. For a slot whose id is in `known`, the reply carries
+the stub `{"mid": <id>, "known": true}` instead of the Tweet object, and the
+node skips reading that Tweet and its original. Everything else is unchanged:
+
+- The page keeps exactly one entry per slot (object, stub or `null`), so
+  "fewer than `ps` entries means no more pages" still holds. A stub is not a
+  shorter page.
+- A slot whose Tweet is unavailable or private is still `null`.
+- A stub says nothing about the Tweet's current state. A known Tweet that was
+  edited, made private or changed counts is not reported; a client sees that
+  only by reading the page again without `known`.
+
+Client obligations:
+
+- Send only ids the client can render from its own copy at the moment the
+  reply arrives. A stub for an id the client has since dropped is a hole the
+  client cannot fill from this reply.
+- A client that omits `known` gets full pages, as before; clients adopt it
+  independently.
+
+Intended use (iOS first): while the user scrolls, the feed renders cached pages
+only. After the scroll stops, each page shown from cache is fetched once with
+`known` set to the ids of its neighbouring cached pages, so tweets the cache
+lacked are found without re-sending the ones it has. A page the user stays on
+is read again without `known` to refresh counts. The neighbouring-page window
+absorbs the small drift between cached and server page boundaries; a larger
+drift only costs full objects, never correctness.
+
 ## Current Client Policy
 
 Routine screen opening should use normal read APIs rather than forcing synchronization.
