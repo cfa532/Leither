@@ -302,7 +302,7 @@ What LifeDrive needs from any such gate:
 
 **V0.24.80 (maintainers' reply, 2026-12-03):** the listing routes above are now
 checked, `/ipfs/<cid>` stays anonymous by design, and blocks are served to any peer.
-See section 8.1, "Read gate in V0.24.80". The observations above remain the V0.24.62
+See section 8.1, "Read gate in V0.24.80" and "V0.24.81". The observations above remain the V0.24.62
 record.
 
 Not yet established:
@@ -1181,24 +1181,63 @@ drive, identity and catalog, all `0x00`) confirm the table and fill its gaps:
 | `Hscan`/`Hget` on a private database | `Forbidden operation! dbID=<mid> info.Right=0 r=4`, no numeric code |
 | HTTP `GET /mm/<mid>:last/` | HTTP `500` |
 
-So no read route we know of exposes a private MiMei's names, metadata or contents
-any more. Denials come in four forms (`1101`, `5006`, the uncoded database text,
-HTTP `500`). A client should treat all of them as "denied" rather than as a fault.
-The exact probe list is in
+So on V0.24.80 no read route we know of exposed a private MiMei's names, metadata or
+contents, and denials came in four forms (`1101`, `5006`, the uncoded database
+text, HTTP `500`). The exact probe list is in
 [read-access questions II](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS_2.md#what-we-measured-on-v02480).
+V0.24.81 changed the denial forms and two of the rows above; see the next subsection.
 
-Consequence for private data: every read route is closed, but a CID still opens
-the content through `/ipfs/` or bitswap, and the node announces its private CIDs to
-the DHT. "A CID is the key" therefore does not keep private content private. That
-point, `MMAddRef` across users, and the denial forms are in
-[read-access questions II](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS_2.md).
+#### V0.24.81: one denial code, ids as keys (maintainers' reply, 2026-12-04)
+
+The [maintainers' reply to questions II](../integrations/lifedrive/LEITHER_READ_ACCESS_ANSWERS_2026-12-04.md)
+describes V0.24.81, rolled out from 2026-12-04 to qxz, tx, gen8, minipc and homepi.
+On 2026-12-04 gen8 and minipc reported `V0.24.81`; AV1 still reported `V0.24.74`.
+Check a node with `GET /getvar?name=ver`; a node still on V0.24.80 behaves as in the
+tables above.
+
+| Route | V0.24.81 |
+|---|---|
+| Every read denial: content (`MFGetData`, `MFReaddir`), listings (`FilesLs`, `MFLs`, `FilesStat`), metadata (`GetVar` `mmversions`/`mmvernamed`/`mimeiversions`/`mmrights`/`mminfo`, `MiMeiShow`, `GetMiMeiStat`, `MMOpenUrl("files://.mm…")`), `MMGetRef`, database reads | `1101:Permission denied`. The database denial no longer carries `dbID`/rights; those go to the node log |
+| HTTP `GET /mm/<mid>…` without Read | HTTP `403`, also without a session |
+| Missing resource; real fault | `404`/missing; `500`, as before |
+| `5006` | Only for operations that need an administrator right, such as the Files write gate |
+| `MMAddRef(sid, target, ids…)` | Checks only `Write` on the target MiMei. The V0.24.80 ownership check is gone, so two users can reference the same CID |
+| `MFOpenMacFile(sid, mid, fileid)` | No longer requires `mid` to reference `fileid`; a non-empty `mid` the caller can read suffices (data reads check Read on that `mid`). An empty `mid` is still refused |
+| `/ipfs/<cid>`, bitswap, DHT | Unchanged. The DHT is Leither's own (`/ipfs/mimei/kad/1.0.0` WAN, `/ipfs/lan/kad/1.0.0` LAN), not the public IPFS DHT, but any publicly reachable Leither node may join it, and `provide=all` announces every stored CID |
+
+Our anonymous probes on gen8 at V0.24.81 (the same private drive, identity and
+catalog as above) returned `1101` for every read in the V0.24.80 probe table and
+HTTP `403` for `/mm/`. `MMOpen` still returns a handle. We did not test `MMAddRef`
+or `MFOpenMacFile`.
+
+**The maintainers' model is now explicit: an id is the content.** A CID, and since
+V0.24.81 a macfile id, opens the content for anyone who knows it, through `/ipfs/`,
+bitswap or `MFOpenMacFile` with any readable mid (a Guest-readable share or tweet
+is enough). MiMei rights decide which session may read through a MiMei; they are no
+longer a boundary around the content itself. Leither will not filter the block layer
+and does not plan data-plane encryption. An application that needs content to stay
+unreadable without authorization must encrypt it before it enters Leither.
+
+When content stops being served (same reply, section 4):
+
+- Removing the last reference removes the CID's recursive pin, but blocks are deleted
+  only when GC runs: `PeriodicGC` checks hourly and collects only above the watermark
+  (default 90% of `StorageMax`). `repo gc` forces it.
+- A CID still reachable from another pin or MFS root is kept and served.
+- After GC, `/ipfs/<cid>` may still fetch it from another provider.
+- A node that fetched a block through bitswap keeps it (pinned, or cached until its
+  own GC) and serves it to other peers.
+- Revoking a LifeDrive share removes the share copy's reference; the owner's catalog
+  still references the CID, so it stays served. Revocation removes an access path,
+  not the content.
 
 #### Error codes
 
 | Code | Meaning |
 |---|---|
-| `1101:Permission denied` | MiMei right missing (content read, MiMei write, `.mm` write) |
-| `5006:Insufficient permissions Run as administrator` | Node-level right missing (Files write gate, node operations). From V0.24.80 also the read denial of the listing and metadata routes above, reported as `5006 Insufficient permissions` |
+| `1101:Permission denied` | MiMei right missing (content read, MiMei write, `.mm` write). From V0.24.81 every read denial, listing, metadata and database reads included |
+| `5006:Insufficient permissions Run as administrator` | Node-level right missing (Files write gate, node operations). On V0.24.80 only, also the read denial of the listing and metadata routes |
+| HTTP `403` | From V0.24.81, `GET /mm/…` without Read (HTTP `500` on V0.24.80) |
 | `2:session id is not safe!` | Invalid, forged or expired session (`ErrInvalidSid`); also an empty session used to write |
 | `bad id <uid>` | The target uid is not 27 characters |
 
@@ -1263,8 +1302,11 @@ LifeDrive asked about these reads in the
 [read-access memo of 2026-12-02](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS.md).
 The [2026-12-03 reply](../integrations/lifedrive/LEITHER_READ_ACCESS_ANSWERS_2026-12-03.md)
 closes the listing on V0.24.80 and keeps `/ipfs/<cid>` and bitswap open ("Read gate in
-V0.24.80" above). The paragraph above describes V0.24.73. What remains open is in
-[read-access questions II](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS_2.md).
+V0.24.80" above). The paragraph above describes V0.24.73. The follow-ups in
+[read-access questions II](../integrations/lifedrive/LEITHER_READ_ACCESS_QUESTIONS_2.md)
+were answered on 2026-12-04 ("V0.24.81" above): every read of a private MiMei is
+denied, but CIDs and macfile ids open content for anyone who knows them, so
+LifeDrive must encrypt content itself if it is to stay private.
 
 ### 8.2 Signing in from a client: username/password and key (verified 2026-11-11)
 

@@ -3,7 +3,12 @@
 **Canonical home:** `cfa532/Leither/cfa532-docs/integrations/lifedrive/`
 **Date:** 2026-12-03
 **To:** Leither maintainers
-**Status:** Open; not yet sent.
+**Status:** Answered on 2026-12-04 (Leither V0.24.81): see the
+[maintainers' reply](LEITHER_READ_ACCESS_ANSWERS_2026-12-04.md). Question 2 is resolved
+(`MMAddRef` checks only `Write`) and question 3 is resolved (every read denial is `1101`,
+HTTP `/mm/` answers `403`). Questions 1 and 4 are answered without a change: CIDs stay
+keys to content, and LifeDrive must encrypt content itself. The probe results below
+describe V0.24.80.
 **Baseline:** the [maintainers' draft reply of 2026-12-03](LEITHER_READ_ACCESS_ANSWERS_2026-12-03.md)
 (Leither V0.24.80) to our [read-access questions of 2026-12-02](LEITHER_READ_ACCESS_QUESTIONS.md);
 LifeAlbum `lifedrive-v0.7.102`.
