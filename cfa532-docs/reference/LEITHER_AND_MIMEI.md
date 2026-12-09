@@ -1234,8 +1234,9 @@ When content stops being served (same reply, section 4):
 #### What is announced, NAT, GC and keys (maintainers' draft reply, 2026-12-08)
 
 From the [maintainers' draft reply to Leither questions III](../integrations/lifedrive/LEITHER_ENCRYPTION_AND_BROWSER_ANSWERS_2026-12-08.md),
-about V0.24.81. These are source readings; the parts on write paths and NAT are
-reasoned, not measured, and the reply asks for measurements.
+about V0.24.81. These are source readings. We measured the parts on write paths and
+NAT on 2026-12-09 on a V0.24.78 node behind NAT, and both held (see the record's
+"Our measurements").
 
 - **What is announced.** `Provide.Strategy = all`, the default when the repo config
   has no `Provide` section, announces every block when it is written to the
@@ -1248,7 +1249,9 @@ reasoned, not measured, and the reply asks for measurements.
   bitswap or `/ipfs/`, unless an application announces a version explicitly with
   `MiMeiPublish`, `MiMeiProvide` or `DhtProvide`.
 - **File MiMei writes.** Writing through a MiMei handle (`MMOpen` + `MFSetData`) goes to
-  the MiMei's working area on disk; it becomes blocks, and is announced, at `MMBackup`.
+  the MiMei's working area on disk (`mid/<mid>` under the Leither root); it becomes
+  blocks, and is announced, at `MMBackup`. Measured: 300 KB written this way created no
+  block until `MMBackup`. The CLI's `mimei setdata` writes and backs up in one step.
   Writing into MFS or `/.temp/` (`FilesWrite`, `MFOpenTempFile` + `MFTemp2*`) creates
   blocks, announced, as it is written.
 - **Nodes behind NAT.** Announcements go out regardless. Peers already connected to
@@ -1256,7 +1259,11 @@ reasoned, not measured, and the reply asks for measurements.
   connection. Strangers usually cannot dial in: hole punching, relays, AutoNAT and
   port mapping are off by default (read them with `getvar?name=nat`). No setting keeps
   a node out of the WAN DHT or stops it serving connected peers; `DHTWanMode` client
-  mode still announces and serves.
+  mode still announces and serves. Measured: a stranger could not fetch from a NAT node,
+  but a node it had dialled fetched at once, and a stranger connected to that node then
+  fetched the copy in under 2 s. NAT gives no practical protection to content.
+  `ipfs findprovs` on the CLI returned no providers for any CID, so it cannot show
+  announcements.
 - **GC.** `RepoGC` and `IpfsPinRm` are for the node's system identity only (`1101`
   otherwise), and `repo gc` collects the whole repository. There is no per-CID release.
 - **Keys.** Applications can sign (`Sign`, `SignPPT`) but Leither offers no

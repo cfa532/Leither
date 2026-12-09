@@ -6,7 +6,8 @@ wording may still change. It answers [Leither questions III](LEITHER_ENCRYPTION_
 (Q1 to Q6) against Leither V0.24.81. Code citations refer to the maintainers' private
 repository; the configuration reading is from homepi on 2026-12-08. Its statements on
 Q1(b) and Q6(a) are reasoned from the code, not measured; the maintainers say so in
-section 7.
+section 7. We measured both on 2026-12-09, and both held: see
+[Our measurements](#our-measurements-2026-12-09).
 
 **Nothing was promised.** Q2(b), Q3, Q4 and Q5 are recorded but not scheduled.
 
@@ -31,6 +32,45 @@ section 7.
 The reply suggests two tests (its section 7): fetching one CID from a stranger node and
 from a public node the NAT node is connected to; and comparing block creation for a
 working-area write against a `/.temp/` write.
+
+## Our measurements (2026-12-09)
+
+We ran the reply's suggested tests on a node behind NAT. It was a Mac running Leither
+V0.24.78 behind a home router with nothing forwarded; `getvar nat` reports
+`reachability:private`, and hole punching, relays and port mapping are off. All test
+data was random bytes, deleted afterwards.
+
+**Q1(b): a write through a MiMei handle is not a block until `MMBackup`.** Confirmed.
+
+- Over RPC, as LifeDrive's upload path does it: `MMOpen(cur)`, then 300 KB written
+  with `MFSetData` in 64 KiB chunks, then `MMClose`, with no backup.
+- No new file appeared in the blockstore (`ds/blocks`), either with the handle open or
+  after `MMClose`. The bytes sat as a plain file, `mid/<mid>`, under the Leither root.
+- `MMBackup` then created four block files, two of them holding the bytes.
+- The CLI's `mimei setdata` is not a substitute for this test: it writes and backs up
+  in one step, creating a version at once.
+
+**Q6: a node behind NAT serves the peers it is connected to, and their copies reach
+everyone else.** Two 200 KB files were added with `ipfs add`, which does not pin; the
+blocks were served all the same.
+
+| Fetcher | Connection to the NAT node | Result |
+|---|---|---|
+| minipc, file A | Yes, opened by the NAT node | First request: HTTP 500 after 90 s. Second: the bytes, hash matching |
+| AV1, file B | No; AV1's libp2p port cannot be reached from outside, so the NAT node could not dial it either | HTTP 500 after 90 to 99 s, three times, up to 6 minutes after the add. No connection appeared |
+| minipc, file B | Yes | The bytes in 0.5 s, hash matching |
+| AV1, file B, after minipc held it | No, but AV1 is connected to minipc | The bytes in 1.9 s, hash matching |
+
+- A stranger could not pull the blocks straight from the NAT node. Any node it is
+  connected to, such as a seed it dialled, can.
+- Once one of those peers holds a copy, every node that can reach that peer can fetch
+  it. So staying behind NAT gives no practical protection to content.
+- We could not observe announcements. `Leither ipfs findprovs` returned no providers for
+  any CID, not even the shared application MiMei's current version, which minipc, gen8
+  and AV1 all hold. The CLI has no other way to query provider records.
+- `getvar nat` shows `autoNatV2:true` on minipc and gen8 (both publicly reachable)
+  and `false` on the NAT node and AV1. So the AutoNAT setting is not off on every node,
+  contrary to the reply's §2.1(3), which lists it as off by default.
 
 ---
 
