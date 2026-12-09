@@ -65,12 +65,59 @@ blocks were served all the same.
   connected to, such as a seed it dialled, can.
 - Once one of those peers holds a copy, every node that can reach that peer can fetch
   it. So staying behind NAT gives no practical protection to content.
-- We could not observe announcements. `Leither ipfs findprovs` returned no providers for
-  any CID, not even the shared application MiMei's current version, which minipc, gen8
-  and AV1 all hold. The CLI has no other way to query provider records.
+- Announcements are measured separately below: see
+  [Block announcements](#block-announcements-are-not-visible).
 - `getvar nat` shows `autoNatV2:true` on minipc and gen8 (both publicly reachable)
   and `false` on the NAT node and AV1. So the AutoNAT setting is not off on every node,
   contrary to the reply's §2.1(3), which lists it as off by default.
+
+**`Provide.Enabled=false` on the NAT node.** LifeDrive's design keeps every node
+standalone: it does not publish or provide a household MiMei or advertise uploaded
+files (LifeAlbum `docs/LIFEDRIVE_DESIGN.md` §10). Leither's default `provide=all`
+announces every block regardless. We set `Provide.Enabled=false` in the node's
+`ds/config`, which had only an empty `Provide.DHT`, and restarted Leither through its
+LaunchDaemon. The node kept the value and started normally. Afterwards we restored
+the original `ds/config` and restarted again.
+
+| Check, from minipc | Provide on | Provide off |
+|---|---|---|
+| A MiMei given an explicit `mimei provide` | Found as provider within seconds | Found as provider within seconds |
+| A private MiMei written and backed up, never provided | Not found (twice, and again 17 minutes later) | — |
+| `mimei sync` of the shared application | — | Works |
+| Fetch of a newly added block by a connected peer | The bytes in 0.5 s | The bytes in 0.6 s |
+| Automatic block announcements | None visible (below) | None visible |
+
+- A MiMei is announced only when someone provides it explicitly; writing and backing
+  it up does not announce it. Turning off `Provide` does not stop explicit MiMei
+  provides, so the identity service's `mimei provide` for the application still works.
+- Turning off `Provide` does not stop a connected peer from fetching a block whose CID
+  it knows. A seed's `/ipfs/` gateway asks its connected peers directly, without the
+  DHT.
+- `Provide.Enabled=false` should stop automatic block announcements, but none were
+  visible with it on either (below), so it made no measurable difference.
+
+#### Block announcements are not visible
+
+`Leither --json ipfs findprovs <cid>` finds an explicit announcement. After
+`Leither ipfs provide <cid>` on the NAT node, minipc listed the node as provider within
+4 seconds, with its observed public address and its private LAN addresses. gen8 saw the
+same. Before the explicit provide, nobody listed it.
+
+The same lookup from gen8 found **no** automatic announcement:
+
+| CID | Held by | Providers found |
+|---|---|---|
+| Random block, explicit `ipfs provide` | NAT node | 1 |
+| Random block, added 56 minutes earlier with `Provide` on | NAT node, minipc | 0 |
+| Random block, added 51 minutes earlier | NAT node, minipc, AV1 | 0 |
+| Random block, added while `Provide` was off | NAT node, minipc | 0 |
+| The shared application MiMei's version 623, published days earlier | minipc, gen8, AV1 | 0 |
+
+This contradicts the reply's §1.0, which says `provide=all` announces every block on
+`Put`. On V0.24.74, V0.24.78 and V0.24.81, either no automatic announcement is made, or
+it is made where `ipfs findprovs` does not look. In practice, peers learn a CID from
+somewhere other than this lookup: a link, a MiMei listing, or a connected peer's
+request. That is worth asking the maintainers.
 
 ---
 

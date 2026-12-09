@@ -1262,8 +1262,18 @@ NAT on 2026-12-09 on a V0.24.78 node behind NAT, and both held (see the record's
   mode still announces and serves. Measured: a stranger could not fetch from a NAT node,
   but a node it had dialled fetched at once, and a stranger connected to that node then
   fetched the copy in under 2 s. NAT gives no practical protection to content.
-  `ipfs findprovs` on the CLI returned no providers for any CID, so it cannot show
-  announcements.
+- **No automatic block announcements visible** (measured 2026-12-09). `Leither --json
+  ipfs findprovs <cid>` lists a node within seconds of an explicit `ipfs provide`. It
+  listed no provider for blocks added up to an hour earlier, nor for the shared
+  application's version held for days by three nodes. That contradicts the reply's
+  `provide=all` statement.
+- **MiMei announcements and `Provide.Enabled=false`** (measured 2026-12-09). A MiMei is
+  announced only by an explicit `mimei provide`: one written and backed up but never
+  provided is not found by `mimei findprovs` on another node. Setting
+  `Provide.Enabled=false` in `ds/config` leaves explicit MiMei provides and `mimei sync`
+  working, and does not stop a connected peer fetching a block whose CID it knows. Since
+  no automatic block announcement was visible with it on, it made no measurable
+  difference.
 - **GC.** `RepoGC` and `IpfsPinRm` are for the node's system identity only (`1101`
   otherwise), and `repo gc` collects the whole repository. There is no per-CID release.
 - **Keys.** Applications can sign (`Sign`, `SignPPT`) but Leither offers no
