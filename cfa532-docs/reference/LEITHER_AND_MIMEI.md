@@ -1231,6 +1231,42 @@ When content stops being served (same reply, section 4):
   still references the CID, so it stays served. Revocation removes an access path,
   not the content.
 
+#### What is announced, NAT, GC and keys (maintainers' draft reply, 2026-12-08)
+
+From the [maintainers' draft reply to Leither questions III](../integrations/lifedrive/LEITHER_ENCRYPTION_AND_BROWSER_ANSWERS_2026-12-08.md),
+about V0.24.81. These are source readings; the parts on write paths and NAT are
+reasoned, not measured, and the reply asks for measurements.
+
+- **What is announced.** `Provide.Strategy = all`, the default when the repo config
+  has no `Provide` section, announces every block when it is written to the
+  blockstore: not at pin, backup or reprovide. Unreferenced blocks stay announced
+  until GC removes them. The `Reprovider.Strategy = "roots"` line in `pnet/ipfs.go`
+  is a leftover with no effect.
+- **Database MiMeis are not blocks.** Their rows and backup versions live in the
+  MiMei's own leveldb; a version id is a MAC digest; replication uses `MMSyncData`,
+  gated by the mid's `DataRight_Read`. They are not announced, and not readable through
+  bitswap or `/ipfs/`, unless an application announces a version explicitly with
+  `MiMeiPublish`, `MiMeiProvide` or `DhtProvide`.
+- **File MiMei writes.** Writing through a MiMei handle (`MMOpen` + `MFSetData`) goes to
+  the MiMei's working area on disk; it becomes blocks, and is announced, at `MMBackup`.
+  Writing into MFS or `/.temp/` (`FilesWrite`, `MFOpenTempFile` + `MFTemp2*`) creates
+  blocks, announced, as it is written.
+- **Nodes behind NAT.** Announcements go out regardless. Peers already connected to
+  the node, including nodes it dialled such as seeds, can fetch its blocks over that
+  connection. Strangers usually cannot dial in: hole punching, relays, AutoNAT and
+  port mapping are off by default (read them with `getvar?name=nat`). No setting keeps
+  a node out of the WAN DHT or stops it serving connected peers; `DHTWanMode` client
+  mode still announces and serves.
+- **GC.** `RepoGC` and `IpfsPinRm` are for the node's system identity only (`1101`
+  otherwise), and `repo gc` collects the whole repository. There is no per-CID release.
+- **Keys.** Applications can sign (`Sign`, `SignPPT`) but Leither offers no
+  encryption, sealing or per-user secret.
+- **Browsers and streaming.** The Leither port has no TLS, and nothing lets a browser
+  authenticate a node; an in-page check would arrive over the same plain HTTP. A node
+  runs one call at a time per application (`entry.sem` of 1, not configurable),
+  `Proxyget` returns a whole string, and there is no forwarding route or streaming
+  entry.
+
 #### Error codes
 
 | Code | Meaning |

@@ -4,7 +4,13 @@
 **Date:** 2026-12-05; reordered 2026-12-07 to put security questions first, and Q6
 added.
 **To:** Leither maintainers
-**Status:** Draft for a future conversation (planned by email); not yet sent.
+**Status:** Answered on 2026-12-08 in the maintainers' draft reply (Leither V0.24.81):
+see the [reply record](LEITHER_ENCRYPTION_AND_BROWSER_ANSWERS_2026-12-08.md).
+Database MiMei versions are not announced; any block is announced when written; nodes
+behind NAT serve the peers they are connected to; there is no application-level GC,
+key facility, browser authentication or streaming route, and none is promised. Their
+two asks back (our scratch-MiMei write calls and any explicit announcement) are
+answered in the record from LifeAlbum source.
 **Baseline:** the [maintainers' reply of 2026-12-04](LEITHER_READ_ACCESS_ANSWERS_2026-12-04.md)
 (Leither V0.24.81) and LifeAlbum's
 `docs/LIFEDRIVE_CONTENT_ENCRYPTION_PROPOSAL.md`. The question numbers Q1 to Q6 match
