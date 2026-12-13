@@ -48,6 +48,7 @@ at their original paths so their links, examples and future merges continue to w
 |---|---|
 | [Runtime issues](reference/RUNTIME_ISSUES.md) | Versioned historical Leither interpreter, API and operational evidence from TweetBackendApp |
 | [Tweet data and synchronization contract](integrations/tweet/DATA_AND_SYNC_CONTRACT.md) | Canonical current cross-client ownership, references, routing and recovery invariants |
+| [Tweet entry URLs](integrations/tweet/ENTRY_URLS.md) | Canonical current: how the apps find their first node; entry hosts, `setdomain` bindings, providers, the `ENTRY_URLS` files, and the rules and procedures that keep app start-up fail-proof |
 | [Leither structural questions (Tweet)](integrations/tweet/LEITHER_STRUCTURAL_QUESTIONS.md) | Questions to upstream about the author identity, cross-node RunMApp, node app codes and write authority; answered 2026-11-13 — see the [maintainers' reply](integrations/tweet/LEITHER_STRUCTURAL_ANSWERS_2026-11-13.md) |
 | [Leither structural questions II (Tweet)](integrations/tweet/LEITHER_STRUCTURAL_QUESTIONS_2.md) | Six follow-ups answered on 2026-11-16 in the [maintainers' reply](integrations/tweet/LEITHER_STRUCTURAL_ANSWERS_2026-11-16.md). The `fromnid` decision remains open. |
 | [TweetWeb connection management](integrations/tweet/WEB_CONNECTION.md) | Historical server-side connection integration notes; examples are not newly revalidated |
