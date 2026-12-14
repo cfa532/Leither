@@ -797,6 +797,22 @@ This was observed through `MMGetRef` on type-`2` (database) MiMei. An effect inv
 there — garbage collection of referenced object data, or different handling on
 File-type MiMei — would not have shown up.
 
+**The developer's account (2026-12-14, V0.24.86, `Backup.go:386-425`).** `MMBackup`
+parses three options; unknown names are ignored silently:
+
+| Option | Default | Effect |
+|---|---|---|
+| `rmlastver` | `true` | Deletes the previous `last` version, removing its references one by one. `false` skips the delete; old versions, their references and node MACs pile up |
+| `delref` | `false` | `true` clears the **current** version's reference set. Do not pass it |
+| `check` | `true` | Runs the full digest verification (about 25–30 s per catalog backup on gen8). `false` skips it and loses early checkfail detection; keep it |
+
+`delref=true` as described there conflicts with the probe above, where the reference
+survived. We have asked about this, and the question is open; see the
+[reply record](../integrations/lifedrive/LEITHER_DATABASE_BACKUP_COST_ANSWERS_2026-12-14.md).
+`delref=false`, as passed by TweetBackendApp and LifeDrive, is the default and harmless.
+`MMBackup` holds the MiMei's write lock (`WithDataOpWLock`) for its whole run, so
+writes to that MiMei wait for it.
+
 A distributed application should not treat a write as fully replicated merely because backup succeeded. It can track separately:
 
 1. Local commit success.

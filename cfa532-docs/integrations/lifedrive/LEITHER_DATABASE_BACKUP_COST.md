@@ -3,7 +3,8 @@
 **Canonical home:** `cfa532/Leither/cfa532-docs/integrations/lifedrive/`
 **Date:** 2026-12-14
 **To:** Leither maintainers
-**Status:** Sent to the Leither developer on 2026-12-14; awaiting a reply.
+**Status:** Sent to the Leither developer on 2026-12-14; answered the same day, see
+[the reply record](LEITHER_DATABASE_BACKUP_COST_ANSWERS_2026-12-14.md).
 **Node:** gen8. Leither self-updated and restarted at 2026-12-14 11:28 UTC; the
 newest version named in its log is V0.24.86. `mmdb` is on `/mnt/6T2`, a 5.5 TB
 hard disk mounted as NTFS through ntfs-3g.
