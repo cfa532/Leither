@@ -1393,6 +1393,7 @@ binaries did, not a promise.
 |---|---|---|
 | `Register(name, pass, "")` with no session | Returns a 27-character uid. Anyone who can reach the node can call it. | V0.24.47, V0.24.73 |
 | `Register` with a name the node already holds | `5022:name exist：<name>` | V0.24.47 |
+| `Register` and `Login` with a 27-character name shaped like a mid, containing `-` and `_` | Accepted like any other name; names are case-sensitive, and the uid itself does not work as a name | V0.24.78, 2026-12-15 |
 | `Login(name, pass)` | Returns `{Uid, Sid}`; the sid is 40 hex characters and `GetVar(sid, "userid")` returns the same uid | V0.24.47, V0.24.73 |
 | `Login(name, pass, "byname")` | Same result as the two-argument form | V0.24.47 |
 | `Login` with a wrong password | `1102:login info error` | V0.24.47 |

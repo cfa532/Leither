@@ -192,6 +192,13 @@ backend now checks that claim where it can:
 - **Guests** register a username and password with Leither on the User's root node.
   The User stores no password. The node's owners can refuse new guests
   (`tweet-owner.sh --guests deny`); `health` reports `guestRegistration`.
+- Leither's names belong to the node, not to an app: the debug and release Users
+  named `alice` on one root share one name there. When a User created before
+  sessions is bound and its username is taken, clients register its User id as the
+  name instead (2026-12-15). Sign-in tries the User id first, then the username.
+  Register a name only after the node has accepted the password for that User, and
+  never the id of a User being created: a name keeps the first password it is given,
+  and the username may turn out to be someone else's.
 - Entries that write the caller's own User or Tweets refuse a session that does not
   control the User named in the request. `TweetBackendApp/SERVER_API.md` lists them.
 
