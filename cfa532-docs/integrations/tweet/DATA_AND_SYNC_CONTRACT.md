@@ -368,7 +368,8 @@ If comment creation is delegated to the parent author's remote root node, that n
 ## Dual storage formats
 
 New users, tweets and comments/replies use File MiMeis. New message stores
-use Database MiMeis.
+use Database MiMeis, created with rights `0x072f6f00` (no guest access). They are
+never published. The backend opens them as the application author.
 Existing Database and File records retain their format and MID; existing File
 accounts and message histories remain addressable. Existing File node indexes
 remain usable, while nodes without one use their node application database.
