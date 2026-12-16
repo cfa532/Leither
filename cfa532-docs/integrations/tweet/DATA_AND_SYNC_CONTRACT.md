@@ -192,6 +192,10 @@ backend now checks that claim where it can:
 - **Guests** register a username and password with Leither on the User's root node.
   The User stores no password. The node's owners can refuse new guests
   (`tweet-owner.sh --guests deny`); `health` reports `guestRegistration`.
+- A User created before sessions stores a password id. It serves once: `login` without
+  a session checks it only while the User has no `authUid`, and signing in with a
+  session removes it, also from a User bound earlier.
+  Never add one to a bound User.
 - Leither's names belong to the node, not to an app: the debug and release Users
   named `alice` on one root share one name there. When a User created before
   sessions is bound and its username is taken, clients register its User id as the
@@ -204,8 +208,11 @@ backend now checks that claim where it can:
 
 Limits that matter to anyone changing synchronization or routing:
 
-- **Not enforced yet.** A request without `usersid`, or for a User without `authUid`,
-  is performed as before. Do not rely on the check as a security boundary.
+- **Enforced from 2026-12-23 on release**, and since 2026-12-16 on debug. A request
+  without `usersid`, or for a User without `authUid`, is refused. Agent-signed posts
+  are refused too, because no node can verify the signature.
+- **Changing the root leaves the User without a login.** `authUid` names a Leither user
+  on the old root, and the new root has none for it. Not solved yet.
 - **A session is valid only on the node that issued it**, and a guest's credential
   exists only on the root node. A client opens a session on the node it is about to
   write to; this is one more reason writes go to `hostIds[0]`.
@@ -218,8 +225,7 @@ Limits that matter to anyone changing synchronization or routing:
   `apply_retweet`, `message_incoming`, and `toggle_follower` which is
   peer-only). The peer entries also re-derive the parent author from the tweet
   object itself, which the old entries never checked. With this, every write
-  family in the application follows owner-only writes; enforcement remains off
-  for backward compatibility until every client is updated.
+  family in the application follows owner-only writes.
 - **Node-to-node calls carry no user session, and the platform deletes `sid`
   before forwarding** (maintainers' reply, 2026-11-13). The peer entries
   identify their caller by the `nodeappcode` the platform injects on the
