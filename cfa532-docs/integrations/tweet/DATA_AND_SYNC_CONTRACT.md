@@ -206,6 +206,14 @@ backend now checks that claim where it can:
 - Entries that write the caller's own User or Tweets refuse a session that does not
   control the User named in the request. `TweetBackendApp/SERVER_API.md` lists them.
 
+- **A private Tweet is read only by its author's session** (2026-12-17).
+  Guests have no right to its MiMei (`MMSetRight`, guest byte 0). The right is set
+  before the content is written, and the next publish carries it: a copy that another
+  node already holds closes too, and a Tweet that was private from the start never
+  gives its content to another node. Clients read their user's own Tweets from the
+  root, where the session counts. A Tweet made public again reaches a node that
+  closed its copy with `refresh_tweet` or a detail view.
+
 Limits that matter to anyone changing synchronization or routing:
 
 - **Enforced from 2026-12-23 on release**, and since 2026-12-16 on debug. A request
