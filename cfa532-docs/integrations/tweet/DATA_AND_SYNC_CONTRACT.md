@@ -217,8 +217,9 @@ backend now checks that claim where it can:
 Limits that matter to anyone changing synchronization or routing:
 
 - **Enforced from 2026-12-23 on release**, and since 2026-12-16 on debug. A request
-  without `usersid`, or for a User without `authUid`, is refused. Agent-signed posts
-  are refused too, because no node can verify the signature.
+  without `usersid`, or for a User without `authUid`, is refused. Posts and comments
+  signed by the User's agent key are accepted in place of a session; the backend
+  verifies the signature itself (2026-12-18).
 - **Changing the root leaves the User without a login.** `authUid` names a Leither user
   on the old root, and the new root has none for it. Not solved yet.
 - **A session is valid only on the node that issued it**, and a guest's credential
