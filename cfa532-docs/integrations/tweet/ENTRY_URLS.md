@@ -11,8 +11,8 @@ the apps' entry code (`BASE_URL`, saved-list order, sequential tries) to
 compensate; the owner decided this on December 13, 2026.
 
 Facts below about client code were read from the sources on December 13, 2026
-(Android `Tweet`, iOS `Tweet-iOS`). Server facts and timings were measured on
-the same day.
+(Android `Tweet`, iOS `Tweet-iOS`). Providers, file contents and entry hosts were
+last checked on December 20, 2026.
 
 ## 1. How an app finds its entry
 
@@ -115,7 +115,7 @@ iOS `PreferenceHelper`, `HproseInstance.findEntryIP`/`fetchHTML`,
     for mainland China use a DNS-only record pointing straight at a mainland
     server.
 
-## 5. Current setup (December 13, 2026)
+## 5. Current setup (December 20, 2026)
 
 ### Entry servers
 
@@ -136,14 +136,17 @@ iOS `PreferenceHelper`, `HproseInstance.findEntryIP`/`fetchHTML`,
   stay on the Cloudflare Worker that serves app links; they are not entry hosts.
 - **minipc:** reached through Cloudflare-proxied `fireshare.us` records.
 
+gen8 (`leither-demo`, root `/mnt/6T2/demo`, port 8002) and tahoe (root
+`/usr/local/darwin`, port 8081) provide the apps but have no entry host bound.
+
 ### Providers
 
 | MiMei | Providers |
 |---|---|
-| Release app `heWgeGkeBX2gaENbIBS_Iy1mdTS` | minipc, gen8, AV1, Shanghai |
-| Debug app `d4lRyhABgqOnqY4bURSm_T-4FZ4` | minipc, gen8, AV1, Shanghai |
-| Release `ENTRY_URLS` `dSXMdZNrpMw0xJQEbxPZn5nnLBK` | minipc, gen8, AV1, Shanghai |
-| Debug `ENTRY_URLS` `VQ3xCeguhlAF1jY7zfn-HM_Vrad` | minipc, AV1, Shanghai |
+| Release app `heWgeGkeBX2gaENbIBS_Iy1mdTS` | minipc, gen8, tahoe, AV1, Shanghai |
+| Debug app `d4lRyhABgqOnqY4bURSm_T-4FZ4` | minipc, gen8, tahoe, AV1, Shanghai |
+| Release `ENTRY_URLS` `dSXMdZNrpMw0xJQEbxPZn5nnLBK` | minipc, gen8, tahoe, AV1, Shanghai |
+| Debug `ENTRY_URLS` `VQ3xCeguhlAF1jY7zfn-HM_Vrad` | minipc, gen8, AV1, Shanghai (tahoe holds the current copy but is not listed) |
 
 ### File contents
 
@@ -164,7 +167,8 @@ twbe.dtweet.com
 twbe.fireshare.us
 ```
 
-Every host above returned its entry page within 2 s on December 13, 2026.
+On December 20, 2026 all five servers served these contents, and every host above,
+plus `tweet.fireshare.us`, returned the right app's entry page within 4 s.
 
 ## 6. Procedures
 
@@ -227,6 +231,16 @@ On December 13, other providers still served the old version several minutes
 after a publish. Running `./Leither mimei sync --mid <mid>` on AV1 and
 Shanghai brought them up to date at once.
 
+If a sync starts and never finishes, name a provider that already serves the new
+version. `findprovs` lists the peer IDs:
+
+```bash
+./Leither mimei findprovs --mid <mid>
+./Leither mimei sync --mid <mid> -s <peer id>
+```
+
+Do not use `--force`: it skips verification.
+
 ### Retire a host
 
 1. Publish the file without it.
@@ -247,21 +261,24 @@ done
 Each line should show 200, a time under a few seconds, and the app ID that
 host is bound to. Then compare each `ENTRY_URLS` file across its providers.
 
-## 7. Open issues (December 13, 2026)
+## 7. Open issues (December 20, 2026)
 
-- **gen8 serves stale `ENTRY_URLS` files.** After the December 13 publishes,
-  `mimei show` on gen8 reports the newer network version, but
-  `mimei sync --mid <file>` starts and never finishes. gen8 still serves the
-  release file's version 5 contents and the debug file's version 2 contents.
-  gen8 is a provider of the release file, so an app that picks gen8 saves the
-  old list. Needs diagnosis on gen8; compare gen8's earlier version regressions in
-  [Sync results, version regressions and the writable copy](../../reference/LEITHER_AND_MIMEI.md#sync-results-version-regressions-and-the-writable-copy-2026-09-to-2026-11).
-- **The release entry page does not list Shanghai yet.** On December 13 the
-  debug entry pages listed Shanghai in `addrs`, but the release pages did not,
-  although AV1's `findprovs` showed Shanghai providing the release app at
-  `47.103.106.167:4803`. Recheck before relying on Shanghai as a release node.
+None known for the entry hosts or the `ENTRY_URLS` files. Both issues recorded on
+December 13 are resolved:
+
+- **gen8 served stale `ENTRY_URLS` files.** On December 13 `mimei sync` on gen8
+  started and never finished. By December 20 the release file was current there.
+  The debug file was still at version 2 on gen8 and tahoe, until a sync that named
+  AV1 as the source finished in 2 s and 12 s. Why the December 13 sync hung was
+  not found, and a sync without a named source was not retried.
+- **The release entry pages did not list Shanghai.** They now do.
 
 ## 8. Change record
+
+**December 20, 2026**
+
+- Synchronized the debug `ENTRY_URLS` file (version 6) to gen8 and tahoe from AV1.
+  Nothing was republished.
 
 **December 13, 2026**
 
