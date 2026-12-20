@@ -438,6 +438,14 @@ identical call served in **0.08 s** against the same node freshly restarted.
 **No application-side workaround exists.** The allocation happens in the node
 before app code runs.
 
+**Still present on 2026-11-17** (gen8, version not recorded; group-chat report,
+[technical foundation](LEITHER_AND_MIMEI.md) §11.1). gen8's Leither held 13.6 GB,
+90% of the machine's memory, and its heap growth was almost entirely `ixgo`
+compilation output (`regInstr` 318 MB, `go/types` 243 MB). The maintainer agreed it
+comes from Go compilation. The maintainer's proposed resident MApp, whose object is
+created once instead of on every request (§9.2), targets the same per-request cost;
+no version was recorded.
+
 ### Correction to P16
 
 P16 reported "gen8 1d 17h / 0.08 GB / 1560 calls" against "minipc 58 min /
@@ -487,6 +495,14 @@ success.
 **Workaround:** restart the node after publishing, and confirm with an entry
 whose output differs between versions rather than trusting `showapp`.
 
+**Reported again for LifeDrive** in the group chat on 2026-09-05 and 2026-09-13:
+after a new Go MApp version is published, `ver=last` serves the old code until
+Leither restarts; a JavaScript MApp does not have the problem. The maintainer
+attributed it to a cache and queued a fix. The V0.24.74 maintainer review states
+that advancing local `last` or `release` invalidates the manifest cache without a
+restart ([technical foundation](LEITHER_AND_MIMEI.md) §9.7); that has not been
+rechecked here, so keep confirming the running build after a deployment.
+
 ## P19 — `FilesRm` is refused to the MApp author session
 
 Observed on gen8, **V0.24.24**, 2026-09-18. A Go MApp that gets its session from
@@ -521,6 +537,74 @@ Creating a new object is unaffected, because its scratch tree starts empty.
 **Fix:** allow `FilesRm` for the author session on paths that session created
 (or on the app's own Files root), consistent with the Files calls it is
 already allowed to make there. **No application-side workaround is applied.**
+
+**Maintainer reply (2026-09-18, group chat):** the deletion restriction was too
+strict, because part of a MiMei's data is written in the Files temporary area
+owned by the system user; it was relaxed. `FilesRm` by a household session on its
+own tree is verified on V0.24.27 ([technical foundation](LEITHER_AND_MIMEI.md) §5.7).
+The author session in this report has not been rechecked here. The later Files
+write gate (§8.1) decides plain-path writes by the `files` service or a directory
+object, so a node that refuses this app's writes needs one of those grants.
+
+## P20 — `SetUserInfo` with `userid` sets the new password only sometimes
+
+Observed on a macOS node, **V0.24.47** (arm64), 2026-12-01, with a throwaway
+`byname` user. Not yet checked on gen8 (V0.24.78).
+
+An operator resets a user's password by calling `SetUserInfo` with the node's
+own identity, naming the user with `userid` as `api/Auth.md` documents
+(`AuthKeyUserID`, "used when modifying user info"):
+
+```bash
+./Leither lpki runscript -s "local auth=require('auth'); \
+  return auth.SetUserInfo(request.sid, {userid='<uid>', newpass='<new>'})"
+```
+
+The target user is resolved from `userid` and the change is applied to that
+user, not to the node's system user. But `setUserinfoByMap` then walks the
+parameter map and rejects `userid` itself as a key it does not set. Go map
+order is random, so:
+
+- if `newpass` comes first, it is applied and the call then fails on `userid`;
+- if `userid` comes first, the call fails before `newpass` is reached.
+
+The reply is the same in both cases:
+
+```json
+{"exit_code":0,"data":{"result":"setUserinfoByMap k=[userid] v=[BrEpve10kFXmMauY62SYyWVo-vB]"},"error":null}
+```
+
+Eight consecutive resets of the same user to fresh passwords, each followed by
+`Login(name, new)` over `/webapi/`: five signed in, three got
+`1102:login info error` while the old password still worked. An unknown
+`userid` fails differently (`GetOwner: 1010:user[...] not found!`).
+
+Consequences:
+
+- an administrator cannot reliably reset a guest's password, the one operation
+  `userid` exists for;
+- the caller cannot tell from the reply whether it worked, and has to sign in
+  with the new password to find out.
+
+**Fix:** treat `userid` (like the other authentication keys) as selecting the
+user, not as a field to set: skip it in `setUserinfoByMap`, apply every
+settable key, and return no error when they were all applied.
+**No application-side workaround is applied:** TweetBackendApp's
+`tweet-reset-password.sh` signs in to check, and on failure reports this issue
+and stops.
+
+Related findings from the same investigation:
+
+- The CLI's `Leither user setinfo <info>` is not a front end to `SetUserInfo`.
+  It parses `k=v;k=v` (JSON is ignored, `param: map[]`), then runs a JS MApp
+  that writes a `setuser` backup into a MiMei; on V0.24.47 it failed with
+  `not exist at Leither/js.getFunc.func1 (native)`. It does not change a
+  password.
+- A session from `lpki gensid` is refused over `/webapi/` with
+  `2:session id is not safe!`, so the node's identity reaches `SetUserInfo`
+  only through `lpki runscript`.
+- The Lua `auth` module has `SetUserInfo` but no `Login`
+  (`unknown func Login`).
 
 ## P11 — Documentation
 
@@ -568,6 +652,8 @@ that changed nothing.
 5. **P2/P3** — not blocking any more, but every MApp author will hit the same
    dead end until the methods are declared on `lapi.LApi`. P3 is a one-line fix.
 6. **P4/P5** — two ways a correct app serves nothing.
+7. **P20** — an administrator's password reset (`SetUserInfo` with `userid`)
+   applies about half the time and reports the same result either way.
 7. **P6/P7** — stdlib and crypto. P7 (`Ed25519Verify`) is the only capability
    still genuinely absent, and agent signatures go unverified without it.
 

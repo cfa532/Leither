@@ -41,7 +41,12 @@ applies to File MiMeis.
 TweetWeb can therefore be published from either gen8 or minipc. Before publishing,
 verify that the chosen node's MiMei data is up to date; a local `last` version
 label alone does not establish that it matches the latest version elsewhere.
-Bring a stale publishing copy up to date before republishing it.
+Bring a stale publishing copy up to date before republishing it. (The Leither
+maintainer said on 2026-09-02 that `mimei publish` now synchronizes a stale local
+copy before publishing, and that `mimei sync` reports
+`net version newer but no other provider found` instead of a false success; see
+[technical foundation §7](../../reference/LEITHER_AND_MIMEI.md#sync-results-version-regressions-and-the-writable-copy-2026-09-to-2026-11).
+Neither is verified here, so this verification step stays.)
 
 Publishing increases the MiMei version number. Verify the new version after
 publication; do not assume the pre-publication version remains current.
@@ -79,11 +84,55 @@ User --reference--> Tweet
 
 The tweet author's identity determines the tweet's storage node.
 
+### Attachments and image previews (2026-11-20)
+
+Attachment media files are Mimei children of their tweet (or comment): the backend
+adds `MMAddRef(tweet, attachment.mid)` when the tweet is created, moves references
+when `update_tweet` changes the attachment set, and drops them on deletion so the
+files become collectable.
+
+An image attachment larger than 200 KB may carry `previewMid`: a second uploaded
+file of at most 200 KB (at most 1.5 megapixels, orientation applied, metadata such
+as GPS removed; JPEG, or PNG when the image has transparency). A preview is a
+child of the tweet exactly like the media it previews; the backend references,
+moves and releases both together. Without that reference a preview would not
+synchronize to serving nodes.
+
+Readers: image feeds load `previewMid` when present; detail and fullscreen image
+views load `mid`, the original. Attachments without `previewMid` (small images,
+other media, older posts, writers that do not create previews) load `mid`
+everywhere. Readers
+that ignore the field keep working because they load the original.
+
+Writers: iOS creates previews from 2026-11-20; Android and Web do not yet. Deploy
+the backend that references `previewMid` before any client writes it.
+
+**Video posters (2026-11-23, source contract):** `Video` and `hls_video`
+attachments may also carry `previewMid`, referencing an uploaded JPEG poster
+(at most 200 KiB, at most 1200 × 1200 pixels, orientation applied and metadata
+removed). New iOS tweet/comment/edit video uploads create this optional file.
+The video `mid` remains the playback object; poster readers use `previewMid`
+only as an image, and must never substitute it for the video stream. Clients
+that ignore video posters keep playing `mid` as before.
+
+The shared Go backend's `mediaMids` already references and releases `mid` and
+`previewMid` independently of attachment type, including creation, edits and
+deletion. This extends the existing field's meaning without adding an API or
+storage field. Nodes must already support the image-preview reference contract
+above. The iOS upload queue saves the video/HLS job receipt before optional
+poster work and retains `previewMid` when HLS processing replaces the job MID
+with the playback CID. A poster failure does not invalidate the uploaded video;
+previously uploaded videos are not backfilled.
+
 ### Comment and Reply
 
 A comment is also a Tweet object, but its storage rule is different from a top-level tweet.
 
 A comment is stored on the root node of its parent tweet/comment's author, regardless of who wrote the comment. The comment writer remains represented by `comment.authorId` inside the comment data.
+
+The storage rule says where the object lives, not who may write it. The comment writer does not send a request to the parent author's node; a session is only valid on the node that issued it, and a guest's credential exists only on their own root. The writer calls `add_comment` on their own root node with their session, and that node asks the parent author's node to perform the write through `apply_comment`, a guarded peer entry. On a cross-node call it requires a node app code bound to the writer's root. A same-node call uses the local application-author session. Deletion splits the same way (`delete_comment` on the deleter's root, `remove_comment` on the parent author's node, only the comment's author, the parent's author or admin may delete; admin's root requires admin's verified session). `apply_comment` is where a parent author's comment policy — a tweet closed to comments, or open only to selected users — will be checked; no such setting exists yet.
+
+Engagement follows the same rule (2026-11-14). `toggle_favorite`, `toggle_bookmark`, `retweet_added` and `retweet_removed` are called on the engaging user's own root with their session; the tweet author's node performs the tweet-side write through the guarded peer entries `apply_favorite`, `apply_bookmark` and `apply_retweet`, which also verify the tweet belongs to the named author. The follower side of a follow (`toggle_follower` on the followed user's node) is likewise restricted to the follower's node; `toggle_following` on the follower's root delegates to it. `health` advertises `engagementDelegation` for nodes that take this form; clients fall back to the old form on nodes without it.
 
 When a comment is created, its parent object must contain a Mimei reference to the comment:
 
@@ -104,22 +153,36 @@ tweetid        = parent tweet/comment ID
 
 Replies follow the same rule: a reply is stored on its parent comment author's root node and is directly referenced by that parent comment.
 
+### Retrying a submission
+
+The [V0.24.74 maintainer review](LEITHER_STRUCTURAL_ANSWERS_2026-11-16.md)
+confirms that a submission retry can use the same `requestid` as its
+`MMCreate` mark. The resulting ID is scoped by the creation session UID,
+app ID, extension, mark and data type. Tweets and comments can share those
+inputs, so the client's `<requestid>-quote` suffix gives the quote half a
+distinct mark. Keep each retry on the same authoritative write node with the
+same creation inputs. `MMCreate` may return an existing mid even when a
+previous attempt only partially wrote its data. The submission path must
+validate or complete the stored object.
+
 ## Caller Identity and Account Control (debug only, 2026-11-11)
 
 **Status:** implemented on the `owner-only-writes` branches of TweetBackendApp and
-Tweet-iOS and published to the debug app only (`twbe`, version 1717). Release, Android
-and Web do not use it. Nothing in this section changes where an object is stored or
-which node a write goes to. The storage rules for comments and replies above are still
-in force; they are the next thing this work intends to change, and this document must
-be revised when it does.
+Tweet-iOS and published to the debug app only (`twbe`). Release, Android
+and Web do not use it. Nothing in this section changes where an object is stored;
+it changes who may perform a write. Comments now flow through the writer's own
+root node and a guarded peer entry on the parent author's node (see Comment and
+Reply above); `health` advertises `commentDelegation` for nodes that take that
+form, and clients fall back to the old form on nodes without it.
 
 Every object is created and written under the application author's identity, so a
 node cannot tell users apart by itself and the user id in a request is a claim. The
 backend now checks that claim where it can:
 
 - A client signs in to the node's own Leither login and passes the session as
-  `usersid`. The node resolves it with `GetVar(usersid, "userid")`. The parameter is
-  not `sid`, which carries the author session between entries and between nodes.
+  `usersid`. The node resolves it with `GetVar(usersid, "userid")`.
+  `sid` is reserved for local entry calls, and Leither removes it when forwarding
+  a cross-node request.
 - A User records the Leither user id that controls it as `authUid`. A User created
   before this change has none until its user signs in once on its root node.
 - **Owners** have access to the node's machine. `tweet-owner.sh` there issues a
@@ -129,25 +192,152 @@ backend now checks that claim where it can:
 - **Guests** register a username and password with Leither on the User's root node.
   The User stores no password. The node's owners can refuse new guests
   (`tweet-owner.sh --guests deny`); `health` reports `guestRegistration`.
+- A User created before sessions stores a password id. It serves once: `login` without
+  a session checks it only while the User has no `authUid`, and signing in with a
+  session removes it, also from a User bound earlier.
+  Never add one to a bound User.
+- Leither's names belong to the node, not to an app: the debug and release Users
+  named `alice` on one root share one name there. When a User created before
+  sessions is bound and its username is taken, clients register its User id as the
+  name instead (2026-12-15). Sign-in tries the User id first, then the username.
+  Register a name only after the node has accepted the password for that User, and
+  never the id of a User being created: a name keeps the first password it is given,
+  and the username may turn out to be someone else's.
 - Entries that write the caller's own User or Tweets refuse a session that does not
   control the User named in the request. `TweetBackendApp/SERVER_API.md` lists them.
 
+- **A private Tweet is read only by its author's session** (2026-12-17).
+  Guests have no right to its MiMei (`MMSetRight`, guest byte 0). The right is set
+  before the content is written, and the next publish carries it: a copy that another
+  node already holds closes too, and a Tweet that was private from the start never
+  gives its content to another node. Clients read their user's own Tweets from the
+  root, where the session counts. A Tweet made public again reaches a node that
+  closed its copy with `refresh_tweet` or a detail view.
+
 Limits that matter to anyone changing synchronization or routing:
 
-- **Not enforced yet.** A request without `usersid`, or for a User without `authUid`,
-  is performed as before. Do not rely on the check as a security boundary.
+- **Enforced from 2026-12-23 on release**, and since 2026-12-16 on debug. A request
+  without `usersid`, or for a User without `authUid`, is refused. Posts and comments
+  signed by the User's agent key are accepted in place of a session; the backend
+  verifies the signature itself (2026-12-18).
+- **Changing the root leaves the User without a login.** `authUid` names a Leither user
+  on the old root, and the new root has none for it. Not solved yet.
 - **A session is valid only on the node that issued it**, and a guest's credential
   exists only on the root node. A client opens a session on the node it is about to
   write to; this is one more reason writes go to `hostIds[0]`.
-- **Writes into another user's data are not covered**: `add_comment`,
-  `delete_comment`, `toggle_favorite`, `toggle_bookmark`, `retweet_added`,
-  `retweet_removed`, `toggle_follower` and `message_incoming` are unchanged.
-- **Node-to-node calls carry no user session.** The entries a node calls on another
-  node remain callable by any client.
+- **Writes into another user's data are not covered**: none remain. Comments
+  (2026-11-13), engagement — likes, bookmarks, retweet counts, the follower
+  side — (2026-11-14) and messages (2026-11-14) are all covered: the acting
+  user calls the entry on their own root with their session, and the other
+  party's node performs its half through a guarded peer entry
+  (`apply_comment`/`remove_comment`, `apply_favorite`/`apply_bookmark`,
+  `apply_retweet`, `message_incoming`, and `toggle_follower` which is
+  peer-only). The peer entries also re-derive the parent author from the tweet
+  object itself, which the old entries never checked. With this, every write
+  family in the application follows owner-only writes.
+- **Node-to-node calls carry no user session, and the platform deletes `sid`
+  before forwarding** (maintainers' reply, 2026-11-13). The peer entries
+  identify their caller by the `nodeappcode` the platform injects on the
+  target — minted there under the calling node's transport session — and
+  admit it only when it names the expected delegating node: the acting user's
+  own root. Same-node delegation carries the local author session instead,
+  checked against the node-injected `author` key. A code is bearer-grade: a
+  leaked code from the expected node replays for about an hour, and the check
+  trusts that node itself — both documented residuals.
+  `toggle_favorite_by_user`/`toggle_bookmark_by_user` are removed: they let
+  any caller edit any user's saved lists.
+
+The [2026-11-16 maintainer reply](LEITHER_STRUCTURAL_ANSWERS_2026-11-16.md)
+clarifies that cross-node `RunMApp` exposes no transport session to the
+receiver. A platform-set `fromnid` remains undecided. It would require an
+RPC or request-authentication change. Tweet's use of `BELoginAsAuthor`
+counts as external usage under the freeze. Existing author-owned per-object
+storage has no complete app-identity migration path in V0.24.74.
 
 The request, what is built, what is missing and how to test are in
 `Tweet-iOS/docs/OWNER_ONLY_WRITES_MEMO.md`. Leither's sign-in behavior is recorded in
 the technical foundation, section 8.2.
+
+## Account Locks and Device Bans (backend only, 2026-12-01)
+
+**Status:** backend implemented in TweetBackendApp `437055c` and published to the
+debug app only (`twbe` version 1850). The release app does not have it. No client
+sends a device id yet, so a lock blocks the account but bans no device. The
+remaining work below is deferred until it is needed.
+
+Purpose: stop an abusive user from registering again after admin locks their
+account. The match is on a **device id only**, never on IP.
+
+Objects and where they live:
+
+- **`locked`, `lockedAt`** on the User, written on its root node like every other
+  change to it, then backed up and published.
+- **`registeredOn`** on the User names the node that registered it and holds its
+  device fingerprint. It is set only when the client sent a device id.
+- **Device fingerprint:** the Leither content id of `tweet-device:<device id>`,
+  derived the same way as password ids and identical on every node. The raw id is
+  never stored and is redacted from request logs.
+- **Registration record:** each node keeps `user id → {device, registeredAt}` in its
+  own Database MiMei (mark `tweet:device-registrations:<node id>`, rights
+  `0x072f6f00`, no guest access). It is committed and **never published**. It is
+  not in the User, because a public User would show which accounts share a device.
+  It stays on the registering node when the account later migrates.
+- **Ban list:** one Database MiMei with a fixed identity (mark
+  `tweet:banned-devices`, guest-readable), keyed by fingerprint. Only admin's root
+  node writes it, and it publishes after each ban. Other nodes fetch a copy on
+  first use and provide it, so Leither keeps it current from then on.
+
+Marks contain `:` so they can never equal a username, which is also a database
+mark (`resolveUserName`).
+
+Flow:
+
+1. `register` accepts optional `deviceid`, refuses a fingerprint on the ban list,
+   records the fingerprint on this node **before** creating the account, and sets
+   `registeredOn`.
+2. The operator of **admin's root node** runs `tweet-lock-account.sh <username>`.
+   Shell access to that machine is the authority, as for `tweet-owner.sh`: the
+   `lock_account` entry acts only while the script's request file sits beside the
+   Leither executable.
+3. Admin's root calls `apply_account_lock` on the account's root, then
+   `get_device_registration` on the `registeredOn` node. Both are peer-only and
+   admit only admin's root (`requirePeerCall` on admin's id, plus the
+   `admin` username check). Admin's root then adds the fingerprint to the ban list.
+4. `login` (password and session forms) and every write to an account's own data
+   (`requireOwner`, `requireBoundOwner`) refuse a locked account, with or without a
+   session. Admin moderation and other users' reads are unaffected.
+
+Admin roots on 2026-12-01 (resolve `admin` with `get_userid` and read its
+`hostIds[0]` before locking): release `mKOihoVuFnQ2xt33R51KTQXSBkX` on minipc;
+debug `iFG4GC9r0fF22jYBCkuPThybzwO` on tahoe.
+
+Limits observed on `twbe`:
+
+- **A just-created ban list is invisible for about half a minute.** A node that has
+  never fetched it finds no provider, reads that as "nothing banned", and registers
+  the device. When the list is found but the first fetch outlasts the MApp's wait
+  (`mapp call bounded`), the registration is refused, not let through. Later checks
+  use the local copy. How fast a later ban reaches a node that already holds the
+  list has not been measured.
+- **Locking a brand-new remote account may need retries** until admin's root can
+  discover and fetch it.
+- **The device id is client-supplied.** A client that invents a new id per
+  registration is not stopped. This deters people using the real app, not a
+  scripted `register`.
+
+Deferred work, to start when needed:
+
+1. **Clients send `deviceid` with `register`**: iOS, a random id in the Keychain,
+   this device only, not iCloud-synced (survives reinstall); Android, `ANDROID_ID`
+   (survives reinstall, reset by factory reset); web, a random id in browser storage
+   (cleared with site data). MAC addresses are unavailable on all three.
+2. Switch `deviceIDRequired()` to true once released clients send it.
+3. Publish the backend to the release app.
+4. Privacy policy (`TweetWeb/privacy.html`) and App Store / Play privacy labels for
+   device-id collection.
+5. An unlock command, to undo a mistaken lock.
+6. Probe whether Leither passes the client IP to a MApp. If it does, use it only for
+   per-IP registration rate limits, never for bans.
 
 ## One-Level Reference Synchronization
 
@@ -187,7 +377,8 @@ If comment creation is delegated to the parent author's remote root node, that n
 ## Dual storage formats
 
 New users, tweets and comments/replies use File MiMeis. New message stores
-use Database MiMeis.
+use Database MiMeis, created with rights `0x072f6f00` (no guest access). They are
+never published. The backend opens them as the application author.
 Existing Database and File records retain their format and MID; existing File
 accounts and message histories remain addressable. Existing File node indexes
 remain usable, while nodes without one use their node application database.
@@ -229,6 +420,44 @@ Explicit synchronization APIs are temporary client-side remedies while Leither s
 - `refresh_tweet` synchronizes a Tweet or Comment from its root and therefore also its directly referenced Comments or Replies. It does not recursively synchronize deeper descendants.
 
 After `refresh_tweet`, clients still call `get_comments` to load and render the refreshed direct children.
+
+### Feed pages with known ids (2026-12-07)
+
+`get_tweet_feed` takes an optional `known` parameter: a JSON array of tweet ids
+the client already holds. For a slot whose id is in `known`, the reply carries
+the stub `{"mid": <id>, "known": true}` instead of the Tweet object, and the
+node skips reading that Tweet and its original. Everything else is unchanged:
+
+- The page keeps exactly one entry per slot (object, stub or `null`), so
+  "fewer than `ps` entries means no more pages" still holds. A stub is not a
+  shorter page.
+- A slot whose Tweet is unavailable or private is still `null`.
+- A stub says nothing about the Tweet's current state. A known Tweet that was
+  edited, made private or changed counts is not reported; a client sees that
+  only by reading the page again without `known`.
+
+Client obligations:
+
+- Send only ids the client can render from its own copy at the moment the
+  reply arrives. A stub for an id the client has since dropped is a hole the
+  client cannot fill from this reply.
+- A client that omits `known` gets full pages, as before; clients adopt it
+  independently.
+
+Use on iOS and Android: while the user scrolls, the main feed renders cached
+pages only. After the scroll stops, each page shown from cache is fetched once
+with `known` set to the ids of its neighbouring cached pages, so tweets the
+cache lacked are found without re-sending the ones it has. A page the user
+stays on is read again without `known` to refresh counts, at most once a
+minute. The neighbouring-page window absorbs the small drift between cached and
+server page boundaries; a larger drift only costs full objects, never
+correctness.
+
+Use on Web: the saved feed is shown whole on open, so each page read past
+page 0 sends the ids shown from two pages before to one page after it as
+`known`. When a scroll stops, the pages on screen are read again without
+`known`, at most once a minute each. Page 0 is always read in full on every
+client.
 
 ## Current Client Policy
 
@@ -334,8 +563,7 @@ The one read-triggered pull is a detail-view miss. When `get_tweet` is called wi
 
 1. Finds the author's root host from the client's `authorhostid` or, for a Tweet
    quoted by a v3 reply, from the quoted Tweet's author account (`authorid`). With
-   no root host known, or when this node is the root, it does nothing: a Tweet
-   missing from its root does not exist.
+   no root host known, or when this node is the root, it skips the peer pull.
 2. Calls `MiMeiSync` for the Tweet, then `MiMeiIsProvider`/`MiMeiProvide` as in
    the provider-role bullet above.
 3. Reads the Tweet again and returns it. If the sync fails, the read reports
@@ -344,6 +572,24 @@ The one read-triggered pull is a detail-view miss. When `get_tweet` is called wi
 This is deliberately narrow: the request names a Tweet the user explicitly opened,
 and the alternative is reporting "not found" for a Tweet Leither has not yet
 delivered. A node that already holds the Tweet takes no sync here.
+
+### Local recovery and rollout guidance — 2026-11-16
+
+The [maintainers' V0.24.74 source review](LEITHER_STRUCTURAL_ANSWERS_2026-11-16.md)
+gives the following guidance for future recovery and rollout changes:
+
+- Separate missing local metadata (code `30000`) from missing local version
+  records and permission failures (code `1101`). For File MiMei,
+  `OpenMM ver is empty` tells the caller that the local alias is missing when
+  metadata is present. See the [local read checks](../../reference/LEITHER_AND_MIMEI.md#diagnosing-a-missing-local-file-mimei-version).
+- When recovery already knows the object's source node, `MiMeiSync` can take
+  its node ID via `SourcePeer`. If the MApp wait budget expires, recheck the
+  local read while sync proceeds. A failed `MiMeiShow` lookup leaves network
+  existence unknown.
+- For app rollouts, an explicit source-directed sync can advance each serving
+  node's app copy. A build ID embedded in the app and returned by `health`
+  would identify the code that answered. Keep the existing per-node capability
+  checks while serving nodes run different builds.
 
 ## Review Checklist
 
